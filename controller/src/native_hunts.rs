@@ -74,6 +74,25 @@ pub struct PokemonInfo {
     pub tm_fisico: bool,
     pub zmove_inicial: bool,
 }
+/// Upstream shared/equipe-ordem.mjs: ten seconds between swaps.
+pub(crate) const PARTY_MOVE_COOLDOWN:Duration=Duration::from_secs(10);
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub struct PartyMove {
+    pub pokemon_id:u64,
+    pub from_slot:u64,
+    pub target_id:u64,
+    pub slot:u64,
+    pub sent:Instant,
+}
+impl PartyMove {
+    pub(crate) fn matches_roster(&self,roster:&[PokemonInfo])->bool {
+        self.pokemon_id!=self.target_id && self.from_slot!=self.slot &&
+        roster.iter().any(|p|p.id==self.pokemon_id && p.slot==Some(self.from_slot)) &&
+        roster.iter().any(|p|p.id==self.target_id && p.slot==Some(self.slot)) &&
+        roster.iter().filter(|p|p.slot==Some(self.from_slot)).count()==1 &&
+        roster.iter().filter(|p|p.slot==Some(self.slot)).count()==1
+    }
+}
 #[derive(Clone, Debug, Default)]
 pub struct WildInfo {
     // These identifiers are retained for reliable target/artwork matching.
@@ -193,6 +212,10 @@ pub struct HuntView {
     pub active_pokemon: Option<PokemonInfo>,
     pub pokemon_count: usize,
     pub pokemon_roster: Arc<Vec<PokemonInfo>>,
+    /// Server-confirmed party slots are never mutated optimistically.
+    pub party_move_pending: Option<PartyMove>,
+    pub party_move_until: Option<Instant>,
+    pub party_move_error: Option<String>,
     /// True only after a complete server-provided pokemons roster, not
     /// inferred from partial pkMud updates or a previously online session.
     pub roster_ready: bool,
@@ -460,6 +483,7 @@ impl HuntIntel {
         // Time-limited XP bonuses may end without another estado frame.
         self.refresh_timed_xp_bonuses(Instant::now());
         self.expire_outland_request(Instant::now());
+        self.expire_party_move(Instant::now());
         self.view.session.duration_secs=self.session_start.elapsed().as_secs();
         self.view.measurements.last_battle_age_secs=self.last_battle_at
             .map(|at|at.elapsed().as_secs());
@@ -479,6 +503,68 @@ impl HuntIntel {
             self.roster_dirty = false;
         }
         self.view.clone()
+    }
+    pub(crate) fn request_party_move(&mut self,move_:PartyMove)->Result<(),String> {
+        self.expire_party_move(move_.sent);
+        if self.view.party_move_pending.is_some() ||
+            self.view.party_move_until.is_some_and(|until|until>move_.sent) {
+            return Err("Wait before changing party order again".into());
+        }
+        if !self.view.roster_ready ||
+            self.pokemon.get(&move_.pokemon_id).and_then(|p|p.slot)!=Some(move_.from_slot) ||
+            self.pokemon.get(&move_.target_id).and_then(|p|p.slot)!=Some(move_.slot) ||
+            self.pokemon.values().filter(|p|p.slot==Some(move_.from_slot)).count()!=1 ||
+            self.pokemon.values().filter(|p|p.slot==Some(move_.slot)).count()!=1 ||
+            move_.pokemon_id==move_.target_id || move_.from_slot==move_.slot {
+            return Err("Party changed; drag again using the current order".into());
+        }
+        self.view.party_move_pending=Some(move_);
+        self.view.party_move_until=Some(move_.sent+PARTY_MOVE_COOLDOWN);
+        self.view.party_move_error=None;
+        Ok(())
+    }
+    pub(crate) fn party_move_failed(&mut self,message:&str) {
+        self.view.party_move_pending=None;
+        self.view.party_move_error=Some(message.into());
+    }
+    fn expire_party_move(&mut self,now:Instant) {
+        if self.view.party_move_pending.is_some_and(|p|
+            now.saturating_duration_since(p.sent)>=Duration::from_secs(8)) {
+            self.party_move_failed("Party order was not confirmed by the game");
+        }
+        if self.view.party_move_until.is_some_and(|until|now>=until) {
+            self.view.party_move_until=None;
+        }
+    }
+    fn observe_party_move(&mut self,frame:&Value,now:Instant) {
+        // Upstream emits aviso notices in battle events. Match only the
+        // documented reorder refusals; never treat unrelated warnings as ack.
+        let events=frame.get("ev").and_then(Value::as_array);
+        for event in events.into_iter().flatten().chain(std::iter::once(frame)) {
+            if event.get("k").or_else(||event.get("t")).and_then(Value::as_str)!=Some("aviso"){continue}
+            match event.get("msg").and_then(Value::as_str) {
+                Some("ev.ordemEquipeEspera") if self.view.party_move_pending.is_some()=>{
+                    let seconds=event.get("params").and_then(|p|p.get("s"))
+                        .and_then(|v|v.as_f64().or_else(||v.as_str()?.parse().ok()))
+                        .filter(|s|s.is_finite()&&*s>0.0).unwrap_or(10.0).min(60.0);
+                    self.view.party_move_until=Some(now+Duration::from_secs_f64(seconds));
+                    self.party_move_failed("Wait before changing party order again");
+                }
+                Some("esse lugar da equipe está ocupado"|"esse pokemon não está mais com você")
+                    if self.view.party_move_pending.is_some()=>{
+                    self.party_move_failed("Party changed; drag again using the current order");
+                }
+                _=>{}
+            }
+        }
+        if let Some(p)=self.view.party_move_pending {
+            if self.pokemon.get(&p.pokemon_id).and_then(|p|p.slot)==Some(p.slot) &&
+                self.pokemon.get(&p.target_id).and_then(|p|p.slot)==Some(p.from_slot) {
+                self.view.party_move_pending=None;
+                self.view.party_move_error=None;
+            }
+        }
+        self.expire_party_move(now);
     }
     pub fn reset_session(&mut self, now:Instant) {
         self.session_start=now;
@@ -585,6 +671,9 @@ impl HuntIntel {
         // Automation writes must use a fresh authoritative snapshot after
         // reconnect; never reuse cached settings from a previous socket.
         self.view.automation=None;
+        self.view.party_move_pending=None;
+        self.view.party_move_error=None;
+        // Keep the local cooldown across reconnects; no request is replayed.
         self.view.seasonal_type=None;
         self.view.pokedex_kills=Arc::new(BTreeMap::new());
         self.view.bicycle_rarity=None;
@@ -1406,6 +1495,8 @@ impl HuntIntel {
             Some("welcome") => {
                 // A welcome replaces the account snapshot. Never carry timed
                 // modifiers from a previous login when an older shard omits them.
+                self.view.party_move_pending=None;
+                self.view.party_move_error=None;
                 self.bonus_xp=None;
                 self.view.bonuses.delayed_xp_target=None;
                 self.view.bonuses.shiny_sacrifice_active=false;
@@ -1642,6 +1733,7 @@ impl HuntIntel {
         // this, the old dashboard showed zero/blank XP until an estado arrived.
         self.refresh_battle_rates(now);
         self.expire_outland_request(now);
+        self.observe_party_move(frame,now);
         if self.pending_at.is_some_and(|at| now.saturating_duration_since(at) > Duration::from_secs(20)) {
             self.command_failed("Hunt switch not confirmed by game server");
         }
@@ -1970,6 +2062,31 @@ mod tests {
             "servidorAgora":301
         }}),now);
         assert_eq!(intel.view.bonuses.shop_trainer_xp_multiplier,1.0);
+    }
+    #[test]
+    fn party_move_requires_both_authoritative_slots_and_respects_cooldown() {
+        let mut intel=HuntIntel::new();
+        let now=Instant::now();
+        intel.ingest_value(&serde_json::json!({"t":"welcome","estado":{"activeId":42,
+            "pokemons":[{"id":42,"slot":0},{"id":7,"slot":2},{"id":99,"slot":null}]}}),now);
+        let move_=PartyMove{pokemon_id:42,from_slot:0,target_id:7,slot:2,sent:now};
+        assert!(move_.matches_roster(&intel.snapshot().pokemon_roster));
+        assert!(intel.request_party_move(move_).is_ok());
+        assert!(intel.request_party_move(move_).is_err());
+        intel.ingest_value(&serde_json::json!({"t":"estado","estado":{"pkMud":[{"id":42,"slot":2}]}}),now);
+        assert!(intel.view.party_move_pending.is_some());
+        intel.ingest_value(&serde_json::json!({"t":"estado","estado":{"pkMud":[{"id":7,"slot":0}]}}),now);
+        assert!(intel.view.party_move_pending.is_none());
+        assert_eq!(intel.view.active_pokemon.as_ref().map(|p|p.id),Some(42));
+        let reverse=PartyMove{pokemon_id:42,from_slot:2,target_id:7,slot:0,sent:now+Duration::from_secs(11)};
+        assert!(intel.request_party_move(reverse).is_ok());
+        intel.expire_party_move(now+Duration::from_secs(20));
+        assert!(intel.view.party_move_pending.is_none());
+        assert!(intel.view.party_move_error.is_some());
+        assert_eq!(intel.pokemon[&42].slot,Some(2));
+        assert!(intel.request_party_move(PartyMove{target_id:99,sent:now+Duration::from_secs(22),..reverse}).is_err());
+        intel.on_disconnect();
+        assert!(intel.view.party_move_pending.is_none());
     }
     #[test]
     fn representative_sprite_uses_server_species_then_hunt_name() {

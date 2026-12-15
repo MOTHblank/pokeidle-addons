@@ -10,6 +10,8 @@ pub enum GameCommand {
     Hunt(String),
     /// Select a Pokémon already assigned to the current team.
     TeamActive(u64),
+    /// Swap two occupied team slots; expected slots protect against stale UI.
+    TeamMove { pokemon_id:u64, from_slot:u64, target_id:u64, slot:u64 },
     /// Game-server Outland drop tier (independent of hunt location).
     OutlandTier(u8),
     Center,
@@ -35,6 +37,7 @@ impl GameCommand {
             Self::Throw { ball_id, slot } => json!({"t":"ball.throw","ballId":ball_id,"slot":slot}),
             Self::Hunt(slug) => json!({"t":"hunt.select","slug":slug}),
             Self::TeamActive(id) => json!({"t":"team.active","pokemonId":id}),
+            Self::TeamMove {pokemon_id,slot,..} => json!({"t":"team.move","pokemonId":pokemon_id,"slot":slot}),
             Self::OutlandTier(tier) => json!({"t":"outland.tier","tier":tier}),
             Self::Center => json!({"t":"centro.ir"}),
             Self::GiveUp => json!({"t":"centro.desistir"}),
@@ -60,6 +63,8 @@ impl GameCommand {
             Self::Hunt(slug) => !slug.is_empty() && slug.len()<=128 &&
                 slug.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
             Self::TeamActive(id) => *id > 0,
+            Self::TeamMove {pokemon_id,from_slot,target_id,slot} =>
+                *pokemon_id>0 && *target_id>0 && pokemon_id!=target_id && from_slot!=slot,
             Self::OutlandTier(tier) => (1..=8).contains(tier) || (101..=140).contains(tier),
             Self::Center | Self::GiveUp | Self::BossStop | Self::BossLeave | Self::BossExit => true,
             Self::BossStart { key, .. } | Self::BossEnter(key) |
@@ -520,6 +525,10 @@ mod protocol_command_tests {
         assert_eq!(GameCommand::TeamActive(42).wire(),
             json!({"t":"team.active","pokemonId":42}));
         assert!(GameCommand::TeamActive(42).is_valid());
+        let swap=GameCommand::TeamMove{pokemon_id:42,from_slot:0,target_id:7,slot:2};
+        assert!(swap.is_valid());
+        assert_eq!(swap.wire(),json!({"t":"team.move","pokemonId":42,"slot":2}));
+        assert!(!GameCommand::TeamMove{pokemon_id:42,from_slot:0,target_id:42,slot:2}.is_valid());
         assert!(!GameCommand::TeamActive(0).is_valid());
     }
     #[test]
