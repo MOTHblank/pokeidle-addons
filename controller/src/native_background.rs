@@ -1239,6 +1239,11 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                             if send_failed {break;}
                             continue;
                         }
+                        if let GameCommand::TowerPreferences(preferences)=&command{
+                            boss_manager.view.tower.preferences=*preferences;
+                            boss_manager.publish(&boss);
+                            continue;
+                        }
                         if matches!(&command, GameCommand::TowerStart(_) | GameCommand::TowerChoice {..} | GameCommand::TowerLeave {..}) {
                             let now = Instant::now();
                             let server_ms = boss_manager.view.now_seconds().saturating_mul(1000);
@@ -1429,6 +1434,10 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     let server_ms = boss_manager.view.now_seconds().saturating_mul(1000);
                     if let Some(payload) = boss_manager.view.tower.next_action(&hunt_intel.view,&mut navigator,server_ms,Instant::now()) {
                         if socket.send(Message::Text(payload.to_string().into())).is_err() { break; }
+                    }
+                    if let Some(payload)=boss_manager.view.tower.auto_choice(&hunt_intel.view,server_ms){
+                        if socket.send(Message::Text(payload.to_string().into())).is_err(){break;}
+                        boss_manager.publish(&boss);
                     }
                     if boss_manager.view.tower.status != tower_status || boss_manager.view.tower.warning != tower_warning
                         || boss_manager.view.tower.busy() != tower_busy {

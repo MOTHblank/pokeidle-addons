@@ -21,6 +21,7 @@ pub enum GameCommand {
     BossStop,
     BossLeave,
     TowerStart(u8),
+    TowerPreferences(crate::native_boss::tower::Preferences),
     TowerChoice { floor:u8, deadline:u64, option:String, pokemon_id:Option<u64> },
     TowerLeave { floor:u8, target:u8 },
     RaidRegister(String),
@@ -47,7 +48,7 @@ impl GameCommand {
             Self::Center => json!({"t":"centro.ir"}),
             Self::GiveUp => json!({"t":"centro.desistir"}),
             Self::BossStart { .. } | Self::BossStop | Self::BossLeave |
-            Self::TowerStart(_) | Self::TowerChoice { .. } | Self::TowerLeave { .. } |
+            Self::TowerStart(_) | Self::TowerPreferences(_) | Self::TowerChoice { .. } | Self::TowerLeave { .. } |
             Self::RaidRegister(_) | Self::RaidTeam { .. } => Value::Null,
             Self::BossEnter(key) => json!({"t":"boss.entrar","key":key}),
             Self::BossAuto { active, key } => json!({"t":"boss.auto","ativo":active,"key":key}),
@@ -76,6 +77,7 @@ impl GameCommand {
             Self::Center | Self::GiveUp | Self::BossStop | Self::BossLeave | Self::BossExit => true,
             Self::RaidRegister(edition) => crate::native_boss::raid::Schedule::from_id(edition).is_some(),
             Self::RaidTeam {edition,ids} => crate::native_boss::raid::Schedule::from_id(edition).is_some() && crate::native_boss::raid::valid_team(ids),
+            Self::TowerPreferences(_) => true,
             Self::TowerStart(target) => crate::native_boss::tower::cost(*target).is_some(),
             Self::TowerChoice {floor,deadline,option,pokemon_id} =>
                 (1..=100).contains(floor) && *deadline > 0 && match option.as_str() {

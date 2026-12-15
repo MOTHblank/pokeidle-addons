@@ -26,6 +26,87 @@ pub const ROTATIONS: [&str; 6] = [
     "Kanto / Johto", "Hoenn", "Sinnoh", "Unova", "Kalos / Alola", "Galar / Paldea",
 ];
 
+/// Guardian groups from the six daily rotations, with their in-game theme types.
+#[derive(Clone,Copy,Debug)]
+pub struct Guardian {
+    pub name:&'static str, pub primary:u64, pub secondary:u64,
+    pub companions:[u64;3], pub theme:&'static [&'static str],
+}
+const GUARDIANS:[[Guardian;9];6]=[
+    [
+        Guardian { name: "Articuno", primary: 144, secondary: 0, companions: [220, 361, 225], theme: &["ICE"] },
+        Guardian { name: "Zapdos", primary: 145, secondary: 0, companions: [81, 100, 125], theme: &["ELECTRIC"] },
+        Guardian { name: "Moltres", primary: 146, secondary: 0, companions: [77, 58, 126], theme: &["FIRE"] },
+        Guardian { name: "Raikou", primary: 243, secondary: 0, companions: [179, 239, 170], theme: &["ELECTRIC"] },
+        Guardian { name: "Entei", primary: 244, secondary: 0, companions: [228, 240, 218], theme: &["FIRE"] },
+        Guardian { name: "Suicune + Celebi", primary: 245, secondary: 251, companions: [158, 183, 194], theme: &["WATER"] },
+        Guardian { name: "Ho-Oh", primary: 250, secondary: 0, companions: [59, 78, 136], theme: &["FIRE", "FLYING"] },
+        Guardian { name: "Lugia", primary: 249, secondary: 0, companions: [131, 199, 226], theme: &["PSYCHIC", "FLYING"] },
+        Guardian { name: "Mewtwo + Mew", primary: 150, secondary: 151, companions: [65, 196, 97], theme: &["PSYCHIC"] },
+    ],
+    [
+        Guardian { name: "Regirock", primary: 377, secondary: 0, companions: [299, 337, 338], theme: &["ROCK"] },
+        Guardian { name: "Regice", primary: 378, secondary: 0, companions: [363, 364, 361], theme: &["ICE"] },
+        Guardian { name: "Registeel + Jirachi", primary: 379, secondary: 385, companions: [304, 305, 303], theme: &["STEEL"] },
+        Guardian { name: "Latias", primary: 380, secondary: 0, companions: [333, 334, 371], theme: &["DRAGON", "PSYCHIC"] },
+        Guardian { name: "Latios", primary: 381, secondary: 0, companions: [329, 330, 372], theme: &["DRAGON", "PSYCHIC"] },
+        Guardian { name: "Deoxys", primary: 386, secondary: 0, companions: [374, 375, 344], theme: &["PSYCHIC"] },
+        Guardian { name: "Groudon", primary: 383, secondary: 0, companions: [322, 323, 328], theme: &["GROUND"] },
+        Guardian { name: "Kyogre", primary: 382, secondary: 0, companions: [320, 319, 369], theme: &["WATER"] },
+        Guardian { name: "Rayquaza", primary: 384, secondary: 0, companions: [373, 334, 330], theme: &["DRAGON", "FLYING"] },
+    ],
+    [
+        Guardian { name: "Uxie", primary: 480, secondary: 0, companions: [436, 433, 96], theme: &["PSYCHIC"] },
+        Guardian { name: "Mesprit + Phione", primary: 481, secondary: 489, companions: [325, 280, 358], theme: &["PSYCHIC"] },
+        Guardian { name: "Azelf", primary: 482, secondary: 0, companions: [63, 177, 307], theme: &["PSYCHIC"] },
+        Guardian { name: "Cresselia + Darkrai", primary: 488, secondary: 491, companions: [35, 517, 337], theme: &["PSYCHIC"] },
+        Guardian { name: "Heatran", primary: 485, secondary: 0, companions: [467, 437, 324], theme: &["FIRE", "STEEL"] },
+        Guardian { name: "Regigigas", primary: 486, secondary: 0, companions: [143, 217, 128], theme: &["NORMAL"] },
+        Guardian { name: "Palkia + Manaphy", primary: 484, secondary: 490, companions: [230, 130, 148], theme: &["WATER", "DRAGON"] },
+        Guardian { name: "Dialga", primary: 483, secondary: 0, companions: [437, 376, 476], theme: &["STEEL", "DRAGON"] },
+        Guardian { name: "Giratina + Arceus", primary: 487, secondary: 493, companions: [94, 477, 429], theme: &["GHOST", "DRAGON"] },
+    ],
+    [
+        Guardian { name: "Cobalion", primary: 638, secondary: 0, companions: [624, 599, 597], theme: &["STEEL", "FIGHTING"] },
+        Guardian { name: "Terrakion", primary: 639, secondary: 0, companions: [524, 525, 557], theme: &["ROCK", "FIGHTING"] },
+        Guardian { name: "Virizion + Keldeo", primary: 640, secondary: 647, companions: [540, 548, 585], theme: &["GRASS", "FIGHTING"] },
+        Guardian { name: "Tornadus", primary: 641, secondary: 0, companions: [580, 581, 627], theme: &["FLYING"] },
+        Guardian { name: "Thundurus", primary: 642, secondary: 0, companions: [587, 522, 602], theme: &["ELECTRIC", "FLYING"] },
+        Guardian { name: "Landorus + Meloetta", primary: 645, secondary: 648, companions: [551, 552, 529], theme: &["GROUND", "FLYING"] },
+        Guardian { name: "Kyurem", primary: 646, secondary: 0, companions: [613, 583, 615], theme: &["DRAGON", "ICE"] },
+        Guardian { name: "Zekrom + Genesect", primary: 644, secondary: 649, companions: [523, 604, 596], theme: &["DRAGON", "ELECTRIC"] },
+        Guardian { name: "Reshiram + Victini", primary: 643, secondary: 494, companions: [609, 637, 631], theme: &["DRAGON", "FIRE"] },
+    ],
+    [
+        Guardian { name: "Tapu Koko + Zeraora", primary: 785, secondary: 807, companions: [777, 702, 737], theme: &["ELECTRIC", "FAIRY"] },
+        Guardian { name: "Tapu Lele", primary: 786, secondary: 0, companions: [779, 765, 856], theme: &["PSYCHIC", "FAIRY"] },
+        Guardian { name: "Tapu Bulu", primary: 787, secondary: 0, companions: [753, 755, 761], theme: &["GRASS", "FAIRY"] },
+        Guardian { name: "Tapu Fini + Volcanion", primary: 788, secondary: 721, companions: [728, 747, 746], theme: &["WATER", "FAIRY"] },
+        Guardian { name: "Zygarde + Diancie", primary: 718, secondary: 719, companions: [704, 703, 714], theme: &["DRAGON", "GROUND"] },
+        Guardian { name: "Necrozma + Marshadow", primary: 800, secondary: 802, companions: [606, 576, 687], theme: &["PSYCHIC"] },
+        Guardian { name: "Xerneas + Magearna", primary: 716, secondary: 801, companions: [671, 700, 683], theme: &["FAIRY"] },
+        Guardian { name: "Yveltal + Hoopa", primary: 717, secondary: 720, companions: [715, 430, 634], theme: &["DARK", "FLYING"] },
+        Guardian { name: "Solgaleo + Lunala", primary: 791, secondary: 792, companions: [338, 337, 437], theme: &["PSYCHIC", "STEEL"] },
+    ],
+    [
+        Guardian { name: "Wo-Chien", primary: 1001, secondary: 0, companions: [928, 946, 944], theme: &["DARK", "GRASS"] },
+        Guardian { name: "Chien-Pao", primary: 1002, secondary: 0, companions: [974, 996, 872], theme: &["DARK", "ICE"] },
+        Guardian { name: "Ting-Lu", primary: 1003, secondary: 0, companions: [960, 968, 948], theme: &["DARK", "GROUND"] },
+        Guardian { name: "Chi-Yu", primary: 1004, secondary: 0, companions: [935, 951, 909], theme: &["DARK", "FIRE"] },
+        Guardian { name: "Regieleki + Regidrago", primary: 894, secondary: 895, companions: [835, 871, 938], theme: &["ELECTRIC"] },
+        Guardian { name: "Glastrier + Spectrier", primary: 896, secondary: 897, companions: [875, 873, 881], theme: &["ICE"] },
+        Guardian { name: "Zamazenta + Kubfu", primary: 889, secondary: 891, companions: [870, 853, 852], theme: &["FIGHTING"] },
+        Guardian { name: "Zacian + Calyrex", primary: 888, secondary: 898, companions: [858, 861, 869], theme: &["FAIRY"] },
+        Guardian { name: "Koraidon + Miraidon", primary: 1007, secondary: 1008, companions: [984, 1005, 1006], theme: &["FIGHTING", "DRAGON"] },
+    ],
+];
+const TOP:Guardian=Guardian{name:"Eternatus Eternamax",primary:890,secondary:0,companions:[0;3],theme:&[]};
+pub fn guardian(rotation:u8,floor:u8)->Option<Guardian>{
+    if !(1..=6).contains(&rotation) || floor==0 || floor>100 || floor%10!=0{return None;}
+    if floor==100{return Some(TOP);}
+    Some(GUARDIANS[usize::from(rotation-1)][usize::from(floor/10-1)])
+}
+
 pub fn cost(target: u8) -> Option<u64> {
     TARGETS.contains(&target).then_some(u64::from(target / 10))
 }
@@ -63,6 +144,9 @@ pub fn quantities(target: u8, cleared_floor: u8) -> Option<[f64; 6]> {
 
 pub fn value(target: u8, cleared_floor: u8, prices: &BTreeMap<u64, RmtItemPrice>) -> Option<BossAttemptValue> {
     let quantities = quantities(target, cleared_floor)?;
+    Some(quantity_value(quantities,prices))
+}
+fn quantity_value(quantities:[f64;6],prices:&BTreeMap<u64,RmtItemPrice>)->BossAttemptValue {
     let mut out = BossAttemptValue::default();
     for (id, quantity) in REWARD_IDS.into_iter().zip(quantities) {
         if quantity <= 0.0 { continue; }
@@ -73,8 +157,32 @@ pub fn value(target: u8, cleared_floor: u8, prices: &BTreeMap<u64, RmtItemPrice>
             out.priced_drops += 1;
         } else { out.unpriced_drops += 1; }
     }
-    Some(out)
+    out
 }
+
+/// Empirical completion-weighted loot for this exact paid target. A loss on
+/// floor N counts earlier cleared floors, not a full clear. Partial loot logs
+/// can still have a server-confirmed terminal floor.
+pub fn historical_value(target:u8,runs:&[TowerRun],prices:&BTreeMap<u64,RmtItemPrice>)->Option<(BossAttemptValue,usize)>{
+    cost(target)?;
+    let mut total=[0.0;6];let mut n=0usize;
+    for run in runs.iter().filter(|r|r.target==target && matches!(r.reason.as_str(),
+        "alvo"|"topo"|"derrota"|"desistiu"|"saiu"|"area"|"dia"|"erro")){
+        let q=quantities(target,run.cleared_floor)?;
+        for (sum,x) in total.iter_mut().zip(q){*sum+=x;}
+        n+=1;
+    }
+    if n==0{return None;}
+    for sum in &mut total{*sum/=n as f64;}
+    Some((quantity_value(total,prices),n))
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GuardianPreference { #[default] Manual, Heal, Revive, Aoe }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CommonPreference { #[default] Manual, Damage, Defense }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Preferences {pub guardian:GuardianPreference,pub common:CommonPreference}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage { ToCenter, AwaitEntry, Running, Return }
@@ -119,6 +227,7 @@ pub struct TowerView {
     pub weekly_rank: Option<u64>,
     pub milestones: Vec<u8>,
     pub choice: Option<TowerChoice>,
+    pub preferences: Preferences,
     pub aoe: Vec<u64>,
     pub current_run: Option<TowerRun>,
     pub status: String,
@@ -151,11 +260,15 @@ impl TowerView {
     }
 
     pub fn on_disconnect(&mut self) {
+        let preferences = self.preferences;
+        let last_choice = self.last_choice;
         let trip = self.trip.take().filter(|t| t.stage != Stage::ToCenter);
         let mut run = self.current_run.take();
         if let Some(run) = run.as_mut() { run.partial = true; }
         *self = Self::default();
         self.trip = trip;
+        self.preferences = preferences;
+        self.last_choice = last_choice;
         self.current_run = run;
         if self.trip.is_some() { self.status = "Checking Tower state after reconnect".into(); }
     }
@@ -305,6 +418,37 @@ impl TowerView {
         Ok(payload)
     }
 
+    /// Opt-in policy is applied only near the deadline, leaving time for
+    /// manual overrides. The same validated path handles manual and auto choices.
+    pub fn auto_choice(&mut self,hunt:&HuntView,server_ms:u64)->Option<Value>{
+        let choice=self.choice.clone()?;
+        if !self.choice_available() || choice.deadline<=server_ms
+            ||choice.deadline.saturating_sub(server_ms)>5000{return None;}
+        let (option,id)=if choice.guardian {
+            match self.preferences.guardian {
+                GuardianPreference::Manual=>return None,
+                GuardianPreference::Heal=>("cura",None),
+                GuardianPreference::Revive=>{
+                    let id=hunt.pokemon_roster.iter().filter(|p|p.slot.is_some()&&p.hp==Some(0))
+                        .max_by_key(|p|p.level).map(|p|p.id);
+                    if hunt.roster_ready && id.is_some(){("reviver",id)}else{("cura",None)}
+                }
+                GuardianPreference::Aoe=>{
+                    let id=hunt.pokemon_roster.iter().filter(|p|p.slot.is_some()&&p.hp.is_some_and(|hp|hp>0)&&!self.aoe.contains(&p.id))
+                        .max_by_key(|p|p.level).map(|p|p.id);
+                    if hunt.roster_ready && id.is_some(){("aoe",id)}else{("cura",None)}
+                }
+            }
+        } else {
+            match self.preferences.common {
+                CommonPreference::Manual=>return None,
+                CommonPreference::Damage=>("dano",None),
+                CommonPreference::Defense=>("defesa",None),
+            }
+        };
+        self.choose(choice.floor,choice.deadline,option,id,hunt,server_ms).ok()
+    }
+
     pub fn leave(&mut self, floor:u8, target:u8) -> Result<Value,String> {
         if !self.leave_available() || self.floor != Some(floor) || self.target != Some(target) {
             return Err("Tower exit confirmation no longer matches the active run".into());
@@ -334,6 +478,24 @@ impl TowerView {
                 self.milestones = info.get("marcos").and_then(Value::as_array).into_iter().flatten()
                     .filter_map(Value::as_u64).filter(|v| [20,60,100].contains(v)).map(|v| v as u8).collect();
                 self.received_at = Some(Instant::now());
+                // Reconcile a disconnected run that ended while no terminal
+                // event was visible. Never invent missing loot.
+                if self.active==Some(false) && self.used_today==Some(true)
+                    && self.current_run.as_ref().is_some_and(|r|r.partial && Some(r.target)==self.target) {
+                    if let Some(today)=info.get("hoje") {
+                        if let Some(reason)=today.get("motivo").and_then(Value::as_str).filter(|r|matches!(*r,
+                            "alvo"|"topo"|"derrota"|"desistiu"|"saiu"|"area"|"dia"|"erro")){
+                            if let Some(mut run)=self.current_run.take(){
+                                run.reason=reason.into();
+                                if let Some(max)=floor(today,"andarMax"){
+                                    let cleared=if matches!(reason,"alvo"|"topo"){max}else{max.saturating_sub(1)};
+                                    run.cleared_floor=run.cleared_floor.max(cleared);
+                                }
+                                self.completed=Some(run);
+                            }
+                        }
+                    }
+                }
             }
         }
         if let Some(state) = frame.get("estado").and_then(|s| s.get("torre")) {
@@ -357,9 +519,9 @@ impl TowerView {
                         self.floor = floor(event,"andar");
                         self.target = floor(event,"alvo");
                         self.leave_sent = false;
-                        self.last_choice = None;
                         let day = event.get("dia").and_then(Value::as_str).map(str::to_owned);
                         let resumed = event.get("retomada").and_then(Value::as_bool) == Some(true);
+                        if !resumed {self.last_choice=None;}
                         if !resumed || self.current_run.as_ref().is_none_or(|r| r.day != day || r.target != self.target.unwrap_or(0)) {
                             self.current_run = Some(TowerRun { target:self.target.unwrap_or(0),day,partial:resumed,..Default::default() });
                         }
@@ -473,6 +635,32 @@ mod tests {
         assert!(view.take_completed().is_none());
     }
 
+    #[test]
+    fn rotations_and_historical_values_match_known_floors() {
+        assert_eq!(guardian(1,10).unwrap().primary,144);
+        assert_eq!(guardian(6,90).unwrap().secondary,1008);
+        assert_eq!(guardian(2,100).unwrap().primary,890);
+        assert!(guardian(0,10).is_none());
+        let runs=vec![
+            TowerRun{target:20,cleared_floor:20,reason:"alvo".into(),..Default::default()},
+            TowerRun{target:20,cleared_floor:9,reason:"derrota".into(),..Default::default()},
+            TowerRun{target:10,cleared_floor:10,reason:"alvo".into(),..Default::default()},
+        ];
+        let prices=[(40530,RmtItemPrice{avg_gems:Some(100.0),gem_units:1})].into();
+        let (value,n)=historical_value(20,&runs,&prices).unwrap();
+        assert_eq!(n,2);assert!((value.expected_gems-1.5).abs()<1e-9);
+    }
+    #[test]
+    fn automatic_choice_is_opt_in_and_cannot_repeat(){
+        let mut view=TowerView::default();
+        view.ingest(&json!({"estado":{"torre":{"andar":1,"alvo":10,"escolha":{"tipo":"comum","ate":200000}}}}));
+        let hunt=HuntView::default();
+        assert!(view.auto_choice(&hunt,198000).is_none());
+        view.preferences.common=CommonPreference::Defense;
+        assert!(view.auto_choice(&hunt,190000).is_none());
+        assert_eq!(view.auto_choice(&hunt,198000),Some(json!({"t":"torre.escolher","opcao":"defesa"})));
+        assert!(view.auto_choice(&hunt,198000).is_none());
+    }
     #[test]
     fn costs_and_levels_match_upstream() {
         assert_eq!(cost(100), Some(10));

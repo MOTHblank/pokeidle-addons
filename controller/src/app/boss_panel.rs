@@ -640,6 +640,7 @@ fn draw_boss_details(
             });
             ui.add_space(5.0);
             draw_boss_weaknesses(ui, reference, &entry.types);
+            draw_party_assessment(ui, entry, hunt, reference);
             if let Some(total) = view.server_victories.as_ref().map(|v| v.get(&entry.key).copied().unwrap_or(0)) {
                 ui.label(format!("{}: {}", tr("Lifetime server victories"), total));
             }
@@ -689,10 +690,23 @@ fn draw_boss_details(
                             current_price(id).map(|p| p * qty as f64)).sum();
                         if view.rmt_prices_ready {
                             ui.label(format!("{}: ~{} {}", tr("Recorded loot value (priced items only)"), format_gems(gross), tr("Gems")));
-                            if let Some(token_price) = current_price(entry.token_id) {
-                                let cost = token_price * entry.tokens_per_entry as f64 * encounters as f64;
-                                ui.label(format!("{}: {:+.2} {}", tr("Estimated net of recorded entry tokens"), gross - cost, tr("Gems")));
-                            }
+                            if stats.observed_entries>0{
+                                let tracked_gross:f64=stats.observed_drops.iter().filter_map(|(&id,&qty)|
+                                    current_price(id).map(|price|price*qty as f64)).sum();
+                                let costs:Option<f64>=stats.observed_tokens.iter().map(|(&id,&qty)|
+                                    current_price(id).map(|price|price*qty as f64)).sum();
+                                ui.label(format!("{}: {} · {}: {} · {}: {} · {}: {}",
+                                    tr("Observed paid entries"),stats.observed_entries,tr("Victories"),stats.observed_wins,
+                                    tr("Defeats"),stats.observed_losses,tr("Exits"),stats.observed_exits));
+                                for (&id,&qty) in &stats.observed_tokens{
+                                    ui.label(format!("{}: {} ×{}",tr("Entry token cost (catalog)"),crate::native_items::display_name(item_catalog,id),qty));
+                                }
+                                let unresolved=stats.observed_entries.saturating_sub(stats.observed_wins.saturating_add(stats.observed_losses).saturating_add(stats.observed_exits));
+                                if unresolved>0{ui.label(format!("{}: {}",tr("Unresolved entries"),unresolved));}
+                                if let Some(cost)=costs{
+                                    ui.label(format!("{}: {:+.2} {}",tr("Observed-entry net (priced loot)"),tracked_gross-cost,tr("Gems")));
+                                }
+                            }else{ui.label(tr("Historical entries were not tracked; net value is unavailable."));}
                             let mut actual = 0.0;
                             let mut expected = 0.0;
                             let mut comparable = 0u64;
@@ -1284,6 +1298,33 @@ fn draw_boss_history_card(
         });
 }
 
+fn draw_party_assessment(ui:&mut egui::Ui,entry:&BossEntry,hunt:&HuntView,reference:Option<&AtlasReference>){
+    egui::CollapsingHeader::new(tr("Party combat assessment")).id_salt(("boss-party", &entry.key)).show(ui,|ui|{
+        if !hunt.roster_ready {ui.label(tr("Waiting for the server-provided Pokémon roster"));return;}
+        ui.label(tr("Type matchups use unlocked moves or species types; they are not a battle simulation."));
+        let mut party:Vec<_>=hunt.pokemon_roster.iter().filter(|p|p.slot.is_some()).collect();
+        party.sort_by_key(|p|p.slot);
+        let denominator=entry.team_level.unwrap_or_else(||entry.fight_level()).max(1);
+        for p in party {
+            let species=reference.and_then(|r|p.species_id.and_then(|id|r.species.get(&id)));
+            let types=if p.types.is_empty(){species.map(|s|s.types.as_slice()).unwrap_or(&[])}else{p.types.as_slice()};
+            let contribution=(f64::from(p.level)/f64::from(denominator)).min(1.0);
+            let mut attack_types:Vec<&str>=species.into_iter().flat_map(|s|s.moves.iter())
+                .filter(|m|m.min_level<=p.level&&m.power>0.0).map(|m|m.move_type.as_str()).collect();
+            if attack_types.is_empty(){attack_types.extend(types.iter().map(String::as_str));}
+            let best=reference.and_then(|r|attack_types.iter().filter_map(|kind|atlas_type_multiplier(r,kind,&entry.types)).max_by(f64::total_cmp));
+            let worst=reference.and_then(|r|entry.types.iter().filter_map(|kind|atlas_type_multiplier(r,kind,types)).max_by(f64::total_cmp));
+            ui.horizontal_wrapped(|ui|{
+                ui.label(RichText::new(format!("{} · Lv {}",p.name,p.level)).strong());
+                ui.label(format!("HP {}/{} · {} {:.2}",p.hp.map(|x|x.to_string()).unwrap_or_else(||"—".into()),
+                    p.max_hp.map(|x|x.to_string()).unwrap_or_else(||"—".into()),tr("Strength"),contribution));
+                if let Some(n)=best{ui.label(format!("{} ×{:.2}",tr("Best attack type"),n));}
+                if let Some(n)=worst{ui.label(format!("{} ×{:.2}",tr("Worst incoming type"),n));}
+            });
+        }
+    });
+}
+
 fn token_price(view: &BossView, item_id: u64) -> Option<f64> {
     view.rmt_gem_prices.get(&item_id).and_then(|p| p.avg_gems)
         .filter(|p| p.is_finite() && *p > 0.0)
@@ -1302,7 +1343,7 @@ fn value_text(value: Option<&BossAttemptValue>, divisor: f64) -> String {
 fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64,
     index: usize, catalog: Option<&ItemCatalog>, live: bool, action:&mut Option<GameCommand>) {
     egui::CollapsingHeader::new(tr("Eternal Tower"))
-        .id_salt(("tower-planner", index)).default_open(false).show(ui, |ui| {
+        .id_salt(("tower-planner", index)).default_open(true).show(ui, |ui| {
             let tower = &view.tower;
             let tokens = hunt.items.get(&tower::TOKEN_ID).copied().unwrap_or(0);
             ui.horizontal_wrapped(|ui| {
@@ -1335,6 +1376,20 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                     tr("Rank"), tower.weekly_rank.map(|n| n.to_string()).unwrap_or_else(|| "—".into())));
             }
             if !tower.status.is_empty() { ui.label(tr_dynamic(tower.status.clone())); }
+            let mut preferences=tower.preferences;
+            ui.horizontal_wrapped(|ui|{
+                let options=[(tower::GuardianPreference::Manual,"Manual"),(tower::GuardianPreference::Heal,"Heal 15%"),
+                    (tower::GuardianPreference::Revive,"Revive strongest or heal"),(tower::GuardianPreference::Aoe,"AoE strongest or heal")];
+                egui::ComboBox::from_id_salt(("tower-guardian-choice",index))
+                    .selected_text(tr(options.iter().find(|(v,_)|*v==preferences.guardian).map(|(_,s)|*s).unwrap_or("Manual")))
+                    .show_ui(ui,|ui|{for (v,s) in options{ui.selectable_value(&mut preferences.guardian,v,tr(s));}});
+                let options=[(tower::CommonPreference::Manual,"Manual"),(tower::CommonPreference::Damage,"Damage +10%"),(tower::CommonPreference::Defense,"Defense +10%")];
+                egui::ComboBox::from_id_salt(("tower-common-choice",index))
+                    .selected_text(tr(options.iter().find(|(v,_)|*v==preferences.common).map(|(_,s)|*s).unwrap_or("Manual")))
+                    .show_ui(ui,|ui|{for (v,s) in options{ui.selectable_value(&mut preferences.common,v,tr(s));}});
+                if live && preferences!=tower.preferences{*action=Some(GameCommand::TowerPreferences(preferences));}
+            });
+            ui.label(tr("Guardian / common floor preferences. Automatic choices are opt-in for this session and submit in the final 5 seconds."));
             if let Some(warning) = &tower.warning { ui.label(RichText::new(tr_dynamic(warning.clone())).color(WARN)); }
             if tower.active == Some(true) {
                 let mut party:Vec<_> = hunt.pokemon_roster.iter().filter(|p|p.slot.is_some()).collect();
@@ -1404,6 +1459,18 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                 ui.label(tr("Entry routes through Center; the original ordinary hunt is restored after the run when safe."));
             }
             ui.label(tr("Estimates assume one reward roll per cleared guardian floor; weekly prizes and other gains are excluded."));
+            egui::CollapsingHeader::new(tr("Today's and tomorrow's guardians")).id_salt(("tower-guardians",index)).show(ui,|ui|{
+                for (label,rotation) in [("Today",tower.rotation),("Tomorrow",tower.next_rotation)]{
+                    let Some(rotation)=rotation else{continue;};
+                    ui.label(RichText::new(tr(label)).strong());
+                    for floor in (10..=100).step_by(10){
+                        if let Some(guardian)=tower::guardian(rotation,floor){
+                            let types=guardian.theme.iter().map(|s|atlas_type_name(s)).collect::<Vec<_>>().join(" / ");
+                            ui.label(format!("{} {} · Lv {} · {} {}",tr("Floor"),floor,tower::floor_level(floor).unwrap_or(0),guardian.name,types));
+                        }
+                    }
+                }
+            });
             let id = ui.id().with(("tower-clear-limit", index));
             let mut cleared = ui.ctx().data_mut(|d| d.get_temp::<u8>(id).unwrap_or(100));
             ui.add(egui::Slider::new(&mut cleared, 0..=100).text(tr("Assumed cleared floor")));
@@ -1422,6 +1489,10 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                     }
                     if tokens < cost { ui.label(RichText::new(tr("Not enough tokens")).color(WARN)); }
                 });
+                if let Some((historical,n))=tower::historical_value(target,&view.tower_runs,&view.rmt_gem_prices){
+                    ui.label(format!("{} (n={}): {} · {}/{}",tr("Completion-adjusted estimate"),n,
+                        value_text(Some(&historical),1.0),value_text(Some(&historical),cost as f64),tr("token")));
+                }
                 egui::CollapsingHeader::new(tr("Expected reward quantities")).id_salt(("tower-quantities",target)).show(ui, |ui| {
                     if let Some(qty) = tower::quantities(target, cleared) {
                         for (i, quantity) in qty.into_iter().enumerate() {
@@ -1451,7 +1522,7 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
 
 fn draw_raid_panel(ui:&mut egui::Ui,view:&BossView,hunt:&HuntView,now:u64,index:usize,live:bool,action:&mut Option<GameCommand>) {
     egui::CollapsingHeader::new(tr("Gigantamax Raid")).id_salt(("gigantamax-raid",index))
-        .default_open(false).show(ui,|ui|{
+        .default_open(true).show(ui,|ui|{
             let raid=&view.raid;
             let now=raid.now_ms(now.saturating_mul(1000));
             if let Some(warning)=&raid.warning {ui.label(RichText::new(tr_dynamic(warning.clone())).color(WARN));}
@@ -1507,8 +1578,8 @@ fn draw_raid_panel(ui:&mut egui::Ui,view:&BossView,hunt:&HuntView,now:u64,index:
                                 .map(|p|p.name.clone()).unwrap_or_else(||format!("#{}",id));
                             ui.horizontal_wrapped(|ui|{
                                 ui.label(format!("{}. {}",i+1,name));
-                                if ui.add_enabled(i>0,egui::Button::new("↑")).clicked(){shift=Some((i,i-1));}
-                                if ui.add_enabled(i+1<ids.len(),egui::Button::new("↓")).clicked(){shift=Some((i,i+1));}
+                                if ui.add_enabled(i>0,egui::Button::new(tr("Up"))).clicked(){shift=Some((i,i-1));}
+                                if ui.add_enabled(i+1<ids.len(),egui::Button::new(tr("Down"))).clicked(){shift=Some((i,i+1));}
                             });
                         }
                         if let Some((a,b))=shift{ids.swap(a,b);}
@@ -1558,7 +1629,7 @@ fn draw_raid_panel(ui:&mut egui::Ui,view:&BossView,hunt:&HuntView,now:u64,index:
 
 fn draw_token_optimizer(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64, index: usize) {
     egui::CollapsingHeader::new(tr("Boss Token optimizer"))
-        .id_salt(("token-optimizer",index)).default_open(false).show(ui, |ui| {
+        .id_salt(("token-optimizer",index)).default_open(true).show(ui, |ui| {
             let tokens = hunt.items.get(&tower::TOKEN_ID).copied().unwrap_or(0);
             ui.label(format!("{}: {}", tr("Boss Tokens"), tokens));
             if let Some(price) = token_price(view,tower::TOKEN_ID) {
@@ -1581,15 +1652,28 @@ fn draw_token_optimizer(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now
             }
             rows.sort_by(|a,b| (b.2.expected_gems/b.1 as f64).total_cmp(&(a.2.expected_gems/a.1 as f64)));
             if rows.is_empty() { ui.label(tr("Waiting for priced rewards and eligibility information")); }
+            if let Some(best)=rows.iter().find(|(name,cost,_,_)| tokens>=*cost &&
+                (!name.starts_with(tr("Tower floor")) || (view.tower.enabled==Some(true)&&view.tower.used_today==Some(false)&&view.tower.active==Some(false)))) {
+                ui.label(format!("{}: {} · {}/{}",tr("Best available theoretical gross value"),best.0,
+                    value_text(Some(&best.2),best.1 as f64),tr("token")));
+            }
+            if view.tower.used_today==Some(true)||view.tower.enabled==Some(false){
+                ui.label(tr("Tower is unavailable today; its theoretical rows remain visible for planning."));
+            }
             for (name,cost,value,rate) in rows {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(name).strong());
+                    ui.label(RichText::new(&name).strong());
                     ui.label(format!("{} {}",cost,tr("tokens")));
                     ui.label(format!("{}/{}",value_text(Some(&value),cost as f64),tr("token")));
                     if tokens < cost { ui.label(RichText::new(tr("Not enough tokens")).color(WARN)); }
                     if let Some(rate) = rate {
                         ui.label(format!("{}: {:.1}% · ~{} {}/{}",tr("Recorded win rate"),rate*100.0,
                             format_gems(value.expected_gems*rate/cost as f64),tr("Gems"),tr("token")));
+                    }
+                    if let Some(target)=name.strip_prefix(tr("Tower floor")).and_then(|s|s.trim().parse::<u8>().ok()){
+                        if let Some((adjusted,n))=tower::historical_value(target,&view.tower_runs,&view.rmt_gem_prices){
+                            ui.label(format!("{} (n={}): {}/{}",tr("Completion-adjusted estimate"),n,value_text(Some(&adjusted),cost as f64),tr("token")));
+                        }
                     }
                 });
             }
@@ -1676,6 +1760,34 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 );
             }
             ui.add_space(10.0);
+            let tab_key=ui.id().with(("boss-manager-tab",index));
+            let mut tab=ui.ctx().data_mut(|d|d.get_temp::<u8>(tab_key).unwrap_or(0));
+            ui.horizontal_wrapped(|ui|{
+                for (i,label) in [(0,"Legendary Bosses"),(1,"Eternal Tower"),(2,"Gigantamax Raids"),(3,"Token Optimizer")]{
+                    ui.selectable_value(&mut tab,i,tr(label));
+                }
+            });
+            if view.tower.busy() && tab!=1 {
+                ui.horizontal_wrapped(|ui|{
+                    ui.label(RichText::new(tr("Tower run active")).color(WARN));
+                    if ui.button(tr("Open Tower")).clicked(){tab=1;}
+                });
+            }
+            if (view.busy||view.auto||view.arena.is_some())&&tab!=0{
+                ui.horizontal_wrapped(|ui|{
+                    ui.label(RichText::new(tr("Legendary boss active")).color(WARN));
+                    if ui.button(tr("Open bosses")).clicked(){tab=0;}
+                });
+            }
+            ui.ctx().data_mut(|d|d.insert_temp(tab_key,tab));
+            ui.separator();
+            if tab==1{
+                draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref(), live, &mut action);
+            }else if tab==2{
+                draw_raid_panel(ui, &view, &hunt, now, index, live, &mut action);
+            }else if tab==3{
+                draw_token_optimizer(ui, &view, &hunt, now, index);
+            }else{
             // Keep status and history prominent without forcing a horizontal
             // canvas. Status needs less width; History gets the remaining room.
             let summary_width = ui.available_width();
@@ -1728,12 +1840,6 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             }
             ui.add_space(10.0);
 
-            draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref(), live, &mut action);
-            ui.add_space(10.0);
-            draw_raid_panel(ui, &view, &hunt, now, index, live, &mut action);
-            ui.add_space(10.0);
-            draw_token_optimizer(ui, &view, &hunt, now, index);
-            ui.add_space(10.0);
             // Hunt Atlas-style master/detail selection: boss cards on the
             // left, selected combat and entry information on the right.
             if !view.catalog_ready {
@@ -1828,6 +1934,23 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 }
             }
 
+            egui::CollapsingHeader::new(tr("Non-playable boss gallery")).id_salt(("boss-gallery",index)).show(ui,|ui|{
+                for row in view.gallery.iter().filter(|row|!view.catalog.iter().any(|b|b.key==row.key)){
+                    ui.label(format!("{} · {}",row.name,tr("No playable arena")));
+                }
+                if let Some(reference)=app.hunt_reference.as_deref(){
+                    let gallery_dex:std::collections::BTreeSet<_>=view.gallery.iter().filter_map(|r|r.species_id)
+                        .chain(view.catalog.iter().filter_map(|r|r.species_id)).collect();
+                    let mut events:Vec<_>=reference.species.iter().filter(|(id,_)|**id<=1025
+                        &&crate::native_atlas::is_legendary_or_mythical(**id)&&!gallery_dex.contains(*id)).collect();
+                    events.sort_by_key(|(id,_)|**id);
+                    if !events.is_empty(){
+                        ui.label(tr("Other legendary / mythical species (no advertised arena)"));
+                        ui.horizontal_wrapped(|ui|{for (_,species) in events{resource_chip(ui,&species.name);}});
+                    }
+                }
+            });
+            }
             if let Some(command) = action.take() {
                 let notice = match &command {
                     GameCommand::BossStart { repeat: true, .. } => tr("Boss farming requested"),
