@@ -408,6 +408,28 @@ fn draw_boss_selector(
     clicked
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum BossSort {
+    #[default]
+    Region,
+    Value,
+    Attempts,
+    Damage,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct BossFilters {
+    query: String,
+    region: String,
+    reward: String,
+    eligible: bool,
+    sort: BossSort,
+}
+
+fn boss_attempts(entry: &BossEntry, hunt: &HuntView) -> u64 {
+    hunt.items.get(&entry.token_id).copied().unwrap_or(0) / entry.tokens_per_entry.max(1)
+}
+
 fn draw_boss_catalog(
     ui: &mut egui::Ui,
     view: &BossView,
@@ -416,23 +438,76 @@ fn draw_boss_catalog(
     optimistic_request: Option<&str>,
     selected: &mut String,
     now: u64,
+    filters: &mut BossFilters,
 ) {
+    ui.add(egui::TextEdit::singleline(&mut filters.query).hint_text(tr("Search bosses")));
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_id_salt("boss-region-filter")
+            .selected_text(if filters.region.is_empty() { tr("All regions").to_owned() } else { boss_region_name(&filters.region) })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut filters.region, String::new(), tr("All regions"));
+                let regions = view.catalog.iter().filter_map(|entry| entry.region.as_deref())
+                    .collect::<std::collections::BTreeSet<_>>();
+                for region in regions {
+                    ui.selectable_value(&mut filters.region, region.to_owned(), boss_region_name(region));
+                }
+            });
+        let rewards = [("", "All rewards"), ("tm", "Z-Move + AoE TM"), ("mega", "Mega + Shiny Mega"), ("tickets", "Mystic + Safari")];
+        egui::ComboBox::from_id_salt("boss-reward-filter")
+            .selected_text(tr(rewards.iter().find(|(key, _)| *key == filters.reward.as_str()).map(|(_, label)| *label).unwrap_or("All rewards")))
+            .show_ui(ui, |ui| {
+                for (key, label) in rewards {
+                    ui.selectable_value(&mut filters.reward, key.to_owned(), tr(label));
+                }
+            });
+        let sorts = [(BossSort::Region, "Region"), (BossSort::Value, "Estimated value"), (BossSort::Attempts, "Available entries"), (BossSort::Damage, "Boss damage")];
+        egui::ComboBox::from_id_salt("boss-sort")
+            .selected_text(tr(sorts.iter().find(|(kind, _)| *kind == filters.sort).map(|(_, label)| *label).unwrap_or("Region")))
+            .show_ui(ui, |ui| {
+                for (kind, label) in sorts { ui.selectable_value(&mut filters.sort, kind, tr(label)); }
+            });
+        ui.checkbox(&mut filters.eligible, tr("Eligible bosses only"));
+        if ui.button(tr("Reset filters")).clicked() { *filters = BossFilters::default(); }
+    });
+    let query = filters.query.trim().to_lowercase();
+    let mut entries: Vec<_> = view.catalog.iter().filter(|entry| {
+        let active = view.arena.as_deref() == Some(entry.key.as_str()) ||
+            (view.auto && view.auto_key.as_deref() == Some(entry.key.as_str())) ||
+            view.request_key.as_deref() == Some(entry.key.as_str()) ||
+            optimistic_request == Some(entry.key.as_str());
+        active || ((query.is_empty() || entry.name.to_lowercase().contains(&query) || entry.key.to_lowercase().contains(&query))
+            && (filters.region.is_empty() || entry.region.as_deref() == Some(filters.region.as_str()))
+            && (filters.reward.is_empty() || entry.reward_at(now) == Some(filters.reward.as_str()))
+            && (!filters.eligible || (hunt.trainer_level.is_some_and(|level| level >= entry.min_level) && boss_attempts(entry, hunt) > 0)))
+    }).collect();
+    let value = |entry: &BossEntry| entry.expected_value_at(now, &view.rmt_gem_prices)
+        .filter(|v| v.priced_drops > 0).map(|v| v.expected_gems).unwrap_or(-1.0);
+    match filters.sort {
+        BossSort::Region => {},
+        BossSort::Value => entries.sort_by(|a, b| value(b).total_cmp(&value(a))),
+        BossSort::Attempts => entries.sort_by_key(|entry| std::cmp::Reverse(boss_attempts(entry, hunt))),
+        BossSort::Damage => entries.sort_by(|a, b| b.damage_multiplier(hunt).unwrap_or(-1.0)
+            .total_cmp(&a.damage_multiplier(hunt).unwrap_or(-1.0))),
+    }
+    if entries.is_empty() {
+        ui.label(tr("No bosses match these filters"));
+        return;
+    }
+    if !entries.iter().any(|entry| entry.key == *selected) {
+        *selected = entries[0].key.clone();
+    }
     let mut last_region = None::<String>;
-    for entry in &view.catalog {
-        if entry.region != last_region {
-            if last_region.is_some() {
-                ui.add_space(7.0);
-            }
+    for entry in entries {
+        if filters.sort == BossSort::Region && entry.region != last_region {
+            if last_region.is_some() { ui.add_space(7.0); }
             if let Some(heading) = boss_region_heading(entry) {
                 ui.label(RichText::new(heading).size(10.0).strong().color(ACCENT));
                 ui.add_space(4.0);
             }
             last_region = entry.region.clone();
         }
-        if draw_boss_selector(
-            ui, entry, selected.as_str() == entry.key,
-            view, hunt, live, optimistic_request, now,
-        ) {
+        if draw_boss_selector(ui, entry, selected.as_str() == entry.key,
+            view, hunt, live, optimistic_request, now) {
             *selected = entry.key.clone();
         }
     }
@@ -546,6 +621,56 @@ fn draw_boss_details(
             });
             ui.add_space(5.0);
             draw_boss_weaknesses(ui, reference, &entry.types);
+            if let Some(stats) = view.statistics.get(&entry.key) {
+                egui::CollapsingHeader::new(tr("Boss statistics"))
+                    .id_salt(("boss-stats", &entry.key))
+                    .show(ui, |ui| {
+                        ui.label(tr("Recorded totals since tracking began (older losses unavailable)"));
+                        let encounters = stats.victories.saturating_add(stats.defeats);
+                        ui.horizontal_wrapped(|ui| {
+                            resource_chip(ui, &format!("{}: {}", tr("Victories"), stats.victories));
+                            resource_chip(ui, &format!("{}: {}", tr("Defeats"), stats.defeats));
+                            if encounters > 0 {
+                                resource_chip(ui, &format!("{}: {:.1}%", tr("Win rate"),
+                                    stats.victories as f64 * 100.0 / encounters as f64));
+                            }
+                        });
+                        let current_price = |id: u64| view.rmt_gem_prices.get(&id)
+                            .and_then(|p| p.avg_gems).filter(|v| v.is_finite() && *v > 0.0);
+                        let gross: f64 = stats.quantities.iter().filter_map(|(&id, &qty)|
+                            current_price(id).map(|p| p * qty as f64)).sum();
+                        if view.rmt_prices_ready {
+                            ui.label(format!("{}: ~{} {}", tr("Recorded loot value (priced items only)"), format_gems(gross), tr("Gems")));
+                            if let Some(token_price) = current_price(entry.token_id) {
+                                let cost = token_price * entry.tokens_per_entry as f64 * encounters as f64;
+                                ui.label(format!("{}: {:+.2} {}", tr("Estimated net of recorded entry tokens"), gross - cost, tr("Gems")));
+                            }
+                            let mut actual = 0.0;
+                            let mut expected = 0.0;
+                            let mut comparable = 0u64;
+                            for battle in view.log.iter().filter(|battle| battle.key == entry.key) {
+                                if let Some(value) = entry.expected_value_at(battle.at, &view.rmt_gem_prices)
+                                    .filter(|value| value.priced_drops > 0) {
+                                    let observed: f64 = battle.drops.iter().filter_map(|drop|
+                                        current_price(drop.item_id).map(|price| price * drop.quantity as f64)).sum();
+                                    actual += observed;
+                                    expected += value.expected_gems;
+                                    comparable += 1;
+                                }
+                            }
+                            if comparable > 0 {
+                                ui.label(format!("{} ({}): {} / {} {}", tr("Retained wins: actual / expected"),
+                                    comparable, format_gems(actual), format_gems(expected), tr("Gems")));
+                            }
+                        }
+                        for (&id, &qty) in &stats.quantities {
+                            let observed = stats.drop_encounters.get(&id).copied().unwrap_or(0);
+                            let rate = if stats.victories > 0 { observed as f64 * 100.0 / stats.victories as f64 } else { 0.0 };
+                            ui.label(format!("{} ×{} · {}: {:.1}%",
+                                crate::native_items::display_name(item_catalog, id), qty, tr("Observed drop rate"), rate));
+                        }
+                    });
+            }
             if !todays_drops.is_empty() {
                 ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
@@ -1274,6 +1399,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             } else {
                 let reference = app.hunt_reference.clone();
                 let selected = &mut app.workspace.boss_selected[index];
+                let filters = &mut app.workspace.boss_filters[index];
                 if !view.catalog.iter().any(|entry| entry.key == *selected) {
                     let preferred = view.arena.as_deref()
                         .or_else(|| if view.auto { view.auto_key.as_deref() } else { None })
@@ -1297,7 +1423,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                             draw_boss_catalog(
                                 ui, &view, &hunt, live,
                                 pending_start.as_ref().map(|(key, _)| key.as_str()),
-                                selected, now,
+                                selected, now, filters,
                             );
                         });
                         ui.vertical(|ui| {
@@ -1320,7 +1446,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     draw_boss_catalog(
                         ui, &view, &hunt, live,
                         pending_start.as_ref().map(|(key, _)| key.as_str()),
-                        selected, now,
+                        selected, now, filters,
                     );
                     ui.add_space(8.0);
                     if let Some(entry) = view.catalog.iter()
