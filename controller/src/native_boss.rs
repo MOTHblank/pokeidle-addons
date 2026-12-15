@@ -16,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod tower;
+pub mod raid;
 
 const MAX_LOOT: usize = 500;
 /// Upstream v1.408.7 enforces the same ten-second gap for manual boss
@@ -495,6 +496,7 @@ pub struct BossView {
     pub server_clock: Option<(u64, Instant)>,
     pub tower: tower::TowerView,
     pub tower_runs: Arc<Vec<tower::TowerRun>>,
+    pub raid: raid::RaidView,
 }
 
 impl BossView {
@@ -960,6 +962,7 @@ impl BossManager {
     }
     pub fn ingest(&mut self, frame: &Value) {
         self.view.tower.ingest(frame);
+        self.view.raid.ingest(frame);
         if let Some(raw) = frame.get("estado").and_then(|s| s.get("servidorAgora"))
             .or_else(|| frame.get("servidorAgora")).and_then(Value::as_u64).filter(|v| *v > 0) {
             let ms = if (1_000_000_000..10_000_000_000).contains(&raw) {
@@ -1381,6 +1384,7 @@ impl BossManager {
         self.view.server_victories = None;
         self.view.server_clock = None;
         self.view.tower.on_disconnect();
+        self.view.raid = raid::RaidView::default();
         self.view.catalog.clear();
         self.view.auto = false;
         self.view.auto_key = None;

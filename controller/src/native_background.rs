@@ -1216,10 +1216,33 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     // browser or replay unconfirmed writes after reconnect.
                     let mut send_failed = false;
                     while let Ok(command) = command_rx.try_recv() {
+                        if matches!(&command, GameCommand::RaidRegister(_) | GameCommand::RaidTeam {..}) {
+                            let now = boss_manager.view.raid.now_ms(boss_manager.view.now_seconds().saturating_mul(1000));
+                            let spend_busy = boss_manager.active() || boss_manager.view.auto || boss_manager.view.arena.is_some()
+                                || boss_manager.view.tower.busy() || !boss_manager.view.state_known;
+                            let result = match command {
+                                GameCommand::RaidRegister(edition) => {
+                                    if spend_busy { Err("Finish the current boss or Tower trip before spending a Raid token".into()) }
+                                    else { boss_manager.view.raid.register(&edition,&hunt_intel.view,now) }
+                                }
+                                GameCommand::RaidTeam {edition,ids} =>
+                                    boss_manager.view.raid.set_team(&edition,ids,&hunt_intel.view,now),
+                                _ => unreachable!(),
+                            };
+                            match result {
+                                Ok(payload) => {
+                                    if socket.send(Message::Text(payload.to_string().into())).is_err() {send_failed=true;}
+                                }
+                                Err(error) => { boss_manager.view.raid.warning=Some(error); }
+                            }
+                            boss_manager.publish(&boss);
+                            if send_failed {break;}
+                            continue;
+                        }
                         if matches!(&command, GameCommand::TowerStart(_) | GameCommand::TowerChoice {..} | GameCommand::TowerLeave {..}) {
                             let now = Instant::now();
                             let server_ms = boss_manager.view.now_seconds().saturating_mul(1000);
-                            let boss_busy = boss_manager.active() || !boss_manager.view.state_known
+                            let boss_busy = boss_manager.active() || boss_manager.view.raid.busy() || !boss_manager.view.state_known
                                 || boss_manager.view.auto || boss_manager.view.arena.is_some();
                             let result = match command {
                                 GameCommand::TowerStart(target) => {
@@ -1255,6 +1278,11 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                             continue;
                         }
                         if let GameCommand::BossStart {key,repeat} = &command {
+                            if boss_manager.view.raid.busy() {
+                                boss_manager.view.warning=Some("Wait for the pending Raid action before starting a boss".into());
+                                boss_manager.publish(&boss);
+                                continue;
+                            }
                             match boss_manager.start(key, *repeat,
                                 &hunt_intel.view, &mut navigator, Instant::now()) {
                                 Ok(()) => {
@@ -1439,6 +1467,9 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                         if socket.send(Message::Text(payload.to_string().into())).is_err() {
                             break;
                         }
+                    }
+                    if let Some(payload) = boss_manager.view.raid.next_info(Instant::now(),allow_market_query && boss_manager.view.catalog_ready) {
+                        if socket.send(Message::Text(payload.to_string().into())).is_err() {break;}
                     }
                     // The 60 ms worker wake catches narrow travel openings for
                     // hunts and Center. BossManager owns both legs of boss travel
@@ -1812,7 +1843,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                                             frame.get("aba").and_then(Value::as_str),
                                             Some("medias") | Some("itens")
                                         )) ||
-                                    matches!(frame.get("t").and_then(Value::as_str), Some("torre")) ||
+                                    matches!(frame.get("t").and_then(Value::as_str), Some("torre" | "raid")) ||
                                     frame.get("estado").is_some_and(|s| s.get("boss").is_some() || s.get("torre").is_some() || s.get("servidorAgora").is_some()) ||
                                     frame.get("ev").and_then(Value::as_array).is_some_and(|ev|
                                         ev.iter().any(|e| e.get("k").and_then(Value::as_str)

@@ -9,7 +9,7 @@ use super::{
 use super::hunt_panel::components::{
     atlas_type_multiplier, atlas_type_name, atlas_types_for_active, draw_atlas_matchup,
 };
-use crate::native_boss::{BossAttemptValue, BossCatalogDrop, BossEntry, BossView, tower};
+use crate::native_boss::{BossAttemptValue, BossCatalogDrop, BossEntry, BossView, tower, raid};
 use crate::native_hunts::HuntView;
 use crate::native_items::ItemCatalog;
 use std::collections::BTreeMap;
@@ -791,7 +791,7 @@ fn draw_boss_details(
             }
 
             let ready = live
-                && !view.tower.busy()
+                && !view.tower.busy() && !view.raid.busy()
                 && view.state_known
                 && !view.busy
                 && !view.auto
@@ -1394,7 +1394,7 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                 if tower.next_reset_ms.is_some_and(|reset|reset.saturating_sub(now.saturating_mul(1000)) < 30*60*1000) {
                     ui.label(RichText::new(tr("Daily reset is less than 30 minutes away")).color(WARN));
                 }
-                let ready = live && confirm && !view.busy && view.state_known && !view.auto && view.arena.is_none()
+                let ready = live && confirm && !view.busy && !view.raid.busy() && view.state_known && !view.auto && view.arena.is_none()
                     && tower.can_enter(target,hunt,now.saturating_mul(1000),Instant::now());
                 if ui.add_enabled(ready,egui::Button::new(tr("Enter Tower"))).clicked() {
                     *action=Some(GameCommand::TowerStart(target));
@@ -1449,6 +1449,113 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
         });
 }
 
+fn draw_raid_panel(ui:&mut egui::Ui,view:&BossView,hunt:&HuntView,now:u64,index:usize,live:bool,action:&mut Option<GameCommand>) {
+    egui::CollapsingHeader::new(tr("Gigantamax Raid")).id_salt(("gigantamax-raid",index))
+        .default_open(false).show(ui,|ui|{
+            let raid=&view.raid;
+            let now=raid.now_ms(now.saturating_mul(1000));
+            if let Some(warning)=&raid.warning {ui.label(RichText::new(tr_dynamic(warning.clone())).color(WARN));}
+            let Some(edition)=raid.edition.as_deref() else {ui.label(tr("Waiting for Raid information"));return;};
+            ui.horizontal_wrapped(|ui|{
+                resource_chip(ui,raid.name.as_deref().unwrap_or(edition));
+                if let Some(number)=raid.number {resource_chip(ui,&format!("#{}",number));}
+                if let Some(n)=raid.participants{resource_chip(ui,&format!("{}: {}",tr("Registered players"),n));}
+                if let Some(hp)=raid.hp{resource_chip(ui,&format!("HP {}",hp));}
+                for kind in &raid.types{resource_chip(ui,&atlas_type_name(kind));}
+            });
+            let phase=raid.phase(now);
+            if let Some(schedule)=raid.schedule.as_ref() {
+                let (label,deadline)=match phase{
+                    Some(raid::Phase::Before)=>("Registration opens",schedule.opens),
+                    Some(raid::Phase::Registration)=>("Registration closes",schedule.closes),
+                    Some(raid::Phase::Preparation)=>("Battle starts",schedule.battle),
+                    Some(raid::Phase::Portal)=>("Broadcast starts",schedule.broadcast),
+                    Some(raid::Phase::Battle)=>("Battle in progress",schedule.ends),
+                    Some(raid::Phase::Result)=>("Result available",schedule.ends),
+                    _=>("Raid ended",schedule.ends),
+                };
+                let left=deadline.saturating_sub(now)/1000;
+                ui.label(format!("{} · {:02}h {:02}m {:02}s",tr(label),left/3600,left/60%60,left%60));
+                ui.ctx().request_repaint_after(Duration::from_secs(1));
+            }
+            let tokens=hunt.items.get(&raid::TOKEN_ID).copied().unwrap_or(0);
+            ui.label(format!("{}: {} · {}: 1",tr("Boss Tokens"),tokens,tr("Entry cost")));
+            if raid.busy(){ui.label(tr("Waiting for Raid action confirmation"));}
+            if raid.registered==Some(false) {
+                let key=ui.id().with(("raid-register-confirm",index,edition));
+                let mut confirm=ui.ctx().data_mut(|d|d.get_temp::<bool>(key).unwrap_or(false));
+                ui.checkbox(&mut confirm,tr("Spend one Boss Token on this weekly Raid"));
+                let ready=live&&confirm&&!view.tower.busy()&&!view.busy&&!view.auto&&view.arena.is_none()
+                    &&view.state_known&&raid.can_register(edition,hunt,now);
+                if ui.add_enabled(ready,egui::Button::new(tr("Register for Raid"))).clicked(){
+                    *action=Some(GameCommand::RaidRegister(edition.into()));confirm=false;
+                }
+                ui.ctx().data_mut(|d|d.insert_temp(key,confirm));
+            }else if raid.registered==Some(true){
+                ui.label(RichText::new(tr("Registered")).color(GOOD));
+                egui::CollapsingHeader::new(tr("Raid party")).id_salt(("raid-party",index,edition)).show(ui,|ui|{
+                    let key=ui.id().with(("raid-team-draft",index,edition));
+                    let mut ids=ui.ctx().data_mut(|d|d.get_temp::<Vec<u64>>(key).unwrap_or_else(||raid.team.clone()));
+                    let editable=live&&raid.can_edit_team(edition,now)&&hunt.roster_ready;
+                    ui.add_enabled_ui(editable,|ui|{
+                        if ui.button(tr("Reload server party")).clicked(){ids=raid.team.clone();}
+                        if ui.button(tr("Use current hunt party")).clicked(){ids.clear();}
+                        if ids.is_empty(){ui.label(tr("Empty selection uses the current hunt party."));}
+                        let mut shift=None;
+                        for (i,id) in ids.iter().enumerate(){
+                            let name=hunt.pokemon_roster.iter().find(|p|p.id==*id)
+                                .map(|p|p.name.clone()).unwrap_or_else(||format!("#{}",id));
+                            ui.horizontal_wrapped(|ui|{
+                                ui.label(format!("{}. {}",i+1,name));
+                                if ui.add_enabled(i>0,egui::Button::new("↑")).clicked(){shift=Some((i,i-1));}
+                                if ui.add_enabled(i+1<ids.len(),egui::Button::new("↓")).clicked(){shift=Some((i,i+1));}
+                            });
+                        }
+                        if let Some((a,b))=shift{ids.swap(a,b);}
+                        let query_key=ui.id().with(("raid-party-search",index));
+                        let mut query=ui.ctx().data_mut(|d|d.get_temp::<String>(query_key).unwrap_or_default());
+                        ui.add(egui::TextEdit::singleline(&mut query).hint_text(tr("Search Pokémon")));
+                        ui.ctx().data_mut(|d|d.insert_temp(query_key,query.clone()));
+                        let q=query.trim().to_lowercase();
+                        egui::ScrollArea::vertical().id_salt(("raid-team-list",index)).max_height(180.0).show(ui,|ui|{
+                            for p in hunt.pokemon_roster.iter().filter(|p|q.is_empty()||p.name.to_lowercase().contains(&q)){
+                                let mut selected=ids.contains(&p.id);
+                                let enabled=selected||ids.len()<raid::MAX_TEAM;
+                                if ui.add_enabled(enabled,egui::Checkbox::new(&mut selected,format!("{} · Lv {}",p.name,p.level))).changed(){
+                                    if selected{ids.push(p.id);}else{ids.retain(|id|*id!=p.id);}
+                                }
+                            }
+                        });
+                        if ui.add_enabled(raid::valid_team(&ids)&&ids!=raid.team,egui::Button::new(tr("Save Raid party"))).clicked(){
+                            *action=Some(GameCommand::RaidTeam{edition:edition.into(),ids:ids.clone()});
+                        }
+                    });
+                    ui.ctx().data_mut(|d|d.insert_temp(key,ids));
+                });
+            }
+            if let Some(result)=&raid.result{
+                let (xp,farm)=raid::split_bonus(result.bonus_pct);
+                ui.label(format!("{} · +{}% XP · +{}% {}",if result.defeated{tr("Boss defeated")}else{tr("Boss survived")},xp,farm,tr("Farm")));
+                if let Some(until)=result.bonus_until{
+                    let left=until.saturating_sub(now)/1000;
+                    ui.label(format!("{}: {}h {}m",tr("Bonus remaining"),left/3600,left/60%60));
+                }
+                if let Some(damage)=result.damage{ui.label(format!("{}: {}",tr("Your damage"),damage));}
+                if let Some(rank)=result.rank{ui.label(format!("{}: {}",tr("Rank"),rank));}
+                egui::CollapsingHeader::new(tr("Top Raid participants")).id_salt(("raid-leaders",index)).show(ui,|ui|{
+                    for (i,(name,damage)) in result.leaders.iter().enumerate(){ui.label(format!("{}. {} · {}",i+1,name,damage));}
+                });
+            }
+            let key=ui.id().with(("raid-hp-simulation",index));
+            let mut hp=ui.ctx().data_mut(|d|d.get_temp::<u8>(key).unwrap_or(50));
+            ui.add(egui::Slider::new(&mut hp,0..=100).suffix("%").text(tr("Boss HP remaining")));
+            ui.ctx().data_mut(|d|d.insert_temp(key,hp));
+            let (xp,farm)=raid::bonus(f64::from(hp)/100.0);
+            ui.label(format!("{}: +{}% XP · +{}% {} / 12h",tr("Simulated bonus"),xp,farm,tr("Farm")));
+            ui.label(tr("Raid rewards are temporary bonuses, not direct gem loot. They are excluded from direct loot rankings."));
+        });
+}
+
 fn draw_token_optimizer(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64, index: usize) {
     egui::CollapsingHeader::new(tr("Boss Token optimizer"))
         .id_salt(("token-optimizer",index)).default_open(false).show(ui, |ui| {
@@ -1458,6 +1565,7 @@ fn draw_token_optimizer(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now
                 ui.label(format!("{}: {} {}",tr("7d market price per token"),format_gems(price),tr("Gems")));
             } else { ui.label(tr("No reliable market price for Boss Token; showing gross gameplay value.")); }
             ui.label(tr("Ranked by priced gross loot per token at full success; partial prices and win rates are shown separately."));
+            ui.label(tr("Gigantamax Raid: 1 token for up to +20% XP and +5% farm for 12 hours (not direct loot)."));
             let mut rows: Vec<(String,u64,BossAttemptValue,Option<f64>)> = Vec::new();
             for entry in &view.catalog {
                 if entry.token_id != tower::TOKEN_ID || entry.tokens_per_entry == 0
@@ -1621,6 +1729,8 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.add_space(10.0);
 
             draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref(), live, &mut action);
+            ui.add_space(10.0);
+            draw_raid_panel(ui, &view, &hunt, now, index, live, &mut action);
             ui.add_space(10.0);
             draw_token_optimizer(ui, &view, &hunt, now, index);
             ui.add_space(10.0);
