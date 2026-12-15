@@ -45,3 +45,7 @@ A rede, a leitura de arquivos de cache e a decodificação de imagens baixadas s
 O índice `pokedex-names.tsv` e os elos extras de evolução foram atualizados para o snapshot v1.542.6 (4eff4c4). Os IDs antigos de Hoenn continuam aceitos pelo normalizador Rust, sem duplicar linhas do índice. O Hunt Atlas continua carregando os catálogos públicos atuais do jogo, inclusive as mudanças de tipos Outland.
 
 A tabela `upstream-hoenn-economy.tsv` contém 120 valores base de venda e chances por pedra de evolução extraídos de `shared/economia-hoenn.mjs`. A chance é armazenada em milésimos de ponto percentual (200 = 0,2%; 500 = 0,5%), sem bônus de loot. A tabela não substitui as chances de captura nem os preços de jogadores. Ao atualizar o upstream, compare essa tabela explicitamente; os preços base não podem ser inferidos dos valores brutos do catálogo.
+
+### Golpes e Outland (v1.542.6)
+
+`upstream-movesets-v1542.tsv` contém 13.264 golpes de 1.224 espécies, extraídos de `shared/golpes-planilhas.mjs` na ordem de precedência de `TABELAS` e das funções Mega/Outland. O cooldown segue `shared/cooldown-golpes.mjs`. A tabela anterior de v1.465.1 foi substituída. `upstream-outland-base.tsv` contém o mapa de nomes do upstream; variantes sem tabela própria herdam os seis atributos base e os golpes finais da espécie base, mantendo seus próprios tipos. Não copie golpes antigos de variantes removidas da planilha.
