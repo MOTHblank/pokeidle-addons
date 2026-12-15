@@ -26,7 +26,7 @@ fn remaining_label(until:u64,now:u64)->String {
 }
 
 fn draw_stream_bonus(ui:&mut egui::Ui,name:&str,bonus:StreamBonusState,now:u64) {
-    ui.label(RichText::new(name).size(10.0).strong().color(MUTED));
+    ui.label(RichText::new(name).size(crate::app::typography::CAPTION).strong().color(MUTED));
     let mut active=0usize;
     for (label,until) in [
         ("XP",bonus.xp_until),
@@ -41,10 +41,10 @@ fn draw_stream_bonus(ui:&mut egui::Ui,name:&str,bonus:StreamBonusState,now:u64) 
         ui.label(RichText::new(format!(
             "{} · {}{} · {}",
             tr("ACTIVE"),pct,tr(label),remaining_label(until,now)
-        )).size(10.0).strong().color(GOOD));
+        )).size(crate::app::typography::CAPTION).strong().color(GOOD));
     }
     if active==0 {
-        ui.label(RichText::new(tr("No active stream bonus")).size(10.0).color(DIM));
+        ui.label(RichText::new(tr("No active stream bonus")).size(crate::app::typography::CAPTION).color(DIM));
     }
 }
 
@@ -58,7 +58,7 @@ pub(super) fn draw_stream_bonus_details(ui: &mut egui::Ui, health: &Health) {
     ui.add_space(12.0);
     ui.label(
         RichText::new(tr("STREAM BONUSES"))
-            .size(9.0)
+            .size(crate::app::typography::MICRO)
             .strong()
             .color(DIM),
     );
@@ -71,13 +71,13 @@ pub(super) fn draw_stream_bonus_details(ui: &mut egui::Ui, health: &Health) {
         .show(ui, |ui| {
             if !health.bridge_snapshot_ok {
                 ui.label(RichText::new(tr("Stream bonus data unavailable until game data loads"))
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
                 return;
             }
 
             if health.twitch_linked==Some(true) && !health.twitch_login.is_empty() {
                 ui.label(RichText::new(format!("Twitch · {}",health.twitch_login))
-                    .size(9.0).color(DIM));
+                    .size(crate::app::typography::MICRO).color(DIM));
             }
             let now=stream_clock_ms(health);
             draw_stream_bonus(ui,"Twitch",health.stream_bonuses.twitch,now);
@@ -88,7 +88,7 @@ pub(super) fn draw_stream_bonus_details(ui: &mut egui::Ui, health: &Health) {
     ui.add_space(12.0);
     ui.label(
         RichText::new(tr("XP BONUS SOURCES"))
-            .size(9.0)
+            .size(crate::app::typography::MICRO)
             .strong()
             .color(DIM),
     );
@@ -112,7 +112,7 @@ pub(super) fn draw_stream_bonus_details(ui: &mut egui::Ui, health: &Health) {
                         "No active XP bonus detected"
                     } else {
                         "XP bonus data unavailable"
-                    })).size(10.0).color(DIM),
+                    })).size(crate::app::typography::CAPTION).color(DIM),
                 );
             } else {
                 ui.horizontal_wrapped(|ui| {

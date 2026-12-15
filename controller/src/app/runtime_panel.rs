@@ -9,14 +9,14 @@ pub(super) fn draw_runtime_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(
             RichText::new(tr("Runtime"))
-                .font(FontId::proportional(17.0))
+                .font(FontId::proportional(crate::app::typography::METRIC))
                 .strong()
                 .color(TEXT),
         );
         ui.add_space(8.0);
         ui.label(
             RichText::new(tr("Controller-side diagnostics"))
-                .size(11.0)
+                .size(crate::app::typography::SECONDARY)
                 .color(DIM),
         );
 
@@ -84,9 +84,9 @@ pub(super) fn draw_runtime_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     let age = event.at.elapsed().as_secs();
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(format!("{age}s {}", tr("ago")))
-                            .size(9.0).color(DIM));
+                            .size(crate::app::typography::MICRO).color(DIM));
                         ui.label(RichText::new(localize_status(event.message.clone()))
-                            .size(10.0).color(if event.is_error { BAD } else { MUTED }));
+                            .size(crate::app::typography::CAPTION).color(if event.is_error { BAD } else { MUTED }));
                     });
                 }
             });
@@ -119,34 +119,34 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.vertical(|ui| {
                 ui.label(
                     RichText::new(tr("Credits"))
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .strong()
                         .color(DIM),
                 );
 
                 ui.add_space(3.0);
-                ui.label(RichText::new(tr("by MOTHblank")).size(10.0).color(MUTED));
+                ui.label(RichText::new(tr("by MOTHblank")).size(crate::app::typography::CAPTION).color(MUTED));
 
                 egui::Grid::new("sidebar_credits_links")
                     .num_columns(2)
                     .spacing([10.0, 4.0])
                     .show(ui, |ui| {
                         ui.hyperlink_to(
-                            RichText::new(tr("Google Play")).size(10.0),
+                            RichText::new(tr("Google Play")).size(crate::app::typography::CAPTION),
                             "https://play.google.com/store/apps/developer?id=MOTHblank",
                         );
                         ui.hyperlink_to(
-                            RichText::new(tr("X")).size(10.0),
+                            RichText::new(tr("X")).size(crate::app::typography::CAPTION),
                             "https://x.com/MOTHblank",
                         );
                         ui.end_row();
 
                         ui.hyperlink_to(
-                            RichText::new(tr("WhatsApp / Pix")).size(10.0),
+                            RichText::new(tr("WhatsApp / Pix")).size(crate::app::typography::CAPTION),
                             "https://wa.me/+5537999933376",
                         );
                         ui.hyperlink_to(
-                            RichText::new(tr("source code")).size(10.0),
+                            RichText::new(tr("source code")).size(crate::app::typography::CAPTION),
                             "https://github.com/MOTHblank/pokeidle-addons",
                         );
                         ui.end_row();
@@ -156,7 +156,7 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")))
-                            .size(9.0)
+                            .size(crate::app::typography::MICRO)
                             .color(DIM),
                     );
 
@@ -194,7 +194,7 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     let mut automatic = app.preferences.check_updates_on_start;
                     let automatic_response = ui.add(
-                        egui::Checkbox::new(&mut automatic, RichText::new("Auto").size(9.0))
+                        egui::Checkbox::new(&mut automatic, RichText::new("Auto").size(crate::app::typography::MICRO))
                     ).on_hover_text(tr("Check for new versions on startup"));
                     if automatic_response.changed() {
                         let mut next = app.preferences;
@@ -218,7 +218,7 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         if staged_version.is_some() {
                             let response = ui.add(
                                 egui::Button::new(
-                                    RichText::new(tr("Restart & install")).size(9.0)
+                                    RichText::new(tr("Restart & install")).size(crate::app::typography::MICRO)
                                 ),
                             );
                             if response.clicked() {
@@ -240,7 +240,7 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                             let response = ui.add_enabled(
                                 !checking,
                                 egui::Button::new(
-                                    RichText::new(tr("Download")).size(9.0)
+                                    RichText::new(tr("Download")).size(crate::app::typography::MICRO)
                                 ),
                             );
                             if response.clicked() {
@@ -254,7 +254,7 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     }
 
                     if let Some(error) = failure.as_ref() {
-                        ui.label(RichText::new("!").size(10.0).strong().color(BAD))
+                        ui.label(RichText::new("!").size(crate::app::typography::CAPTION).strong().color(BAD))
                             .on_hover_text(error.as_str());
                     }
                 });
