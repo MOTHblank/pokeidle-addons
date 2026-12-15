@@ -5,8 +5,8 @@
 //! Owned Pokémon have looktypes, but wild opponents only have species IDs.
 //! Resolve species through the game catalogs, use the marker atlas first,
 //! and fall back to verified per-looktype outfit manifests.
-//! Only cropped, small PNGs enter egui. Sheets live in the disk cache.
-use super::{valid_image, Kind};
+//! Only cropped, small PNGs enter egui. Per-outfit sources are transient.
+use super::{valid_image, Kind, disk_cache};
 use reqwest::blocking::Client;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -50,17 +50,18 @@ fn asset_path(raw: &str) -> Option<String> {
 fn cached_bytes(client: &Client, root: &Path, file: &str,
                 url_path: &str, limit: u64) -> Option<Vec<u8>> {
     let url_path = asset_path(url_path)?;
-    let target = root.join(file);
+    // Per-looktype manifests and sheets are only needed to generate a still.
+    let persist = !file.starts_with("outfit-");
     let valid = |bytes: Vec<u8>| -> Option<Vec<u8>> {
         (!bytes.is_empty() && bytes.len() as u64 <= limit).then_some(bytes)
     };
-    if let Ok(bytes) = std::fs::read(&target) {
-        if let Some(bytes) = valid(bytes) { return Some(bytes); }
+    if persist {
+        if let Some(bytes)=disk_cache::read(root,file,limit).and_then(&valid) {return Some(bytes)}
     }
     // Multiple cards request the same atlas. Only one worker downloads it.
     let _guard = download_lock().lock().ok()?;
-    if let Ok(bytes) = std::fs::read(&target) {
-        if let Some(bytes) = valid(bytes) { return Some(bytes); }
+    if persist {
+        if let Some(bytes)=disk_cache::read(root,file,limit).and_then(&valid) {return Some(bytes)}
     }
     let response = client.get(format!("{ORIGIN}{url_path}"))
         .send().and_then(|response| response.error_for_status()).ok()?;
@@ -68,10 +69,7 @@ fn cached_bytes(client: &Client, root: &Path, file: &str,
     let mut bytes = Vec::new();
     response.take(limit + 1).read_to_end(&mut bytes).ok()?;
     let bytes = valid(bytes)?;
-    let temporary = target.with_extension("tmp");
-    if std::fs::write(&temporary, &bytes).is_ok() {
-        let _ = std::fs::rename(temporary, target);
-    }
+    if persist {disk_cache::write(root,file,&bytes);}
     Some(bytes)
 }
 
@@ -259,11 +257,7 @@ fn static_sprite(client: &Client, root: &Path, kind: Kind, id: u64) -> Option<Ve
         let mut bytes = Vec::new();
         if response.take(super::MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes).is_err()
             || !valid_image(&bytes) { continue; }
-        let path = root.join(format!("{}-{id}.img", kind.key()));
-        let temporary = path.with_extension("tmp");
-        if std::fs::write(&temporary, &bytes).is_ok() {
-            let _ = std::fs::rename(&temporary, &path);
-        }
+        disk_cache::write(root,&format!("{}-{id}.img",kind.key()),&bytes);
         return Some(bytes);
     }
     None
@@ -274,10 +268,10 @@ fn static_sprite(client: &Client, root: &Path, kind: Kind, id: u64) -> Option<Ve
 /// Retain the game's outfits and marker atlas for all other looktypes.
 pub(super) fn load(client: &Client, root: &Path, kind: Kind, id: u64) -> Option<Vec<Vec<u8>>> {
     if id == 0 { return None; }
-    let output = root.join(format!("{}-{id}.img", kind.key()));
-    if let Ok(bytes) = std::fs::read(&output) {
+    let output = format!("{}-{id}.img", kind.key());
+    if let Some(bytes)=disk_cache::read(root,&output,super::MAX_IMAGE_BYTES) {
         if valid_image(&bytes) { return Some(vec![bytes]); }
-        let _ = std::fs::remove_file(&output);
+        disk_cache::discard(root,&output);
     }
     if let Some(bytes) = static_sprite(client, root, kind, id) {
         return Some(vec![bytes]);
@@ -290,10 +284,7 @@ pub(super) fn load(client: &Client, root: &Path, kind: Kind, id: u64) -> Option<
     let frames = outfit_sprites(client, root, looktype)
         .or_else(|| marker_sprite(client, root, looktype).map(|bytes| vec![bytes]))?;
     if let Some(first) = frames.first() {
-        let temporary = output.with_extension("tmp");
-        if std::fs::write(&temporary, first).is_ok() {
-            let _ = std::fs::rename(&temporary, &output);
-        }
+        disk_cache::write(root,&output,first);
     }
     Some(frames)
 }
