@@ -45,9 +45,9 @@ pub(super) fn draw_atlas_context(ui:&mut egui::Ui,view:&HuntView,live:bool)->boo
                     ui.label(RichText::new(tr(if !live {"LAST CONFIRMED HUNT"}
                         else if view.in_center {"CURRENT LOCATION"}
                         else {"CURRENT HUNT"}))
-                        .size(9.0).strong().color(DIM));
+                        .size(crate::app::typography::MICRO).strong().color(DIM));
                     ui.add(egui::Label::new(RichText::new(name)
-                        .size(13.0).strong().color(TEXT)).truncate())
+                        .size(crate::app::typography::BODY).strong().color(TEXT)).truncate())
                         .on_hover_text(name);
                 });
                 crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,color,RichText::new(activity).color(color));
@@ -55,12 +55,12 @@ pub(super) fn draw_atlas_context(ui:&mut egui::Ui,view:&HuntView,live:bool)->boo
                 if live && m.valid_trainer{
                     ui.label(RichText::new(format!(
                         "{}: {}",tr("Trainer XP/h"),format_hunt_amount(m.trainer_xp_h)
-                    )).size(11.0).color(GOOD));
+                    )).size(crate::app::typography::SECONDARY).color(GOOD));
                 }
                 if live && m.valid_pokemon{
                     ui.label(RichText::new(format!(
                         "{}: {}",tr("Pokémon XP/h"),format_hunt_amount(m.pokemon_xp_h)
-                    )).size(11.0).color(GOOD));
+                    )).size(crate::app::typography::SECONDARY).color(GOOD));
                 }
                 if ui.small_button(tr("View hunt")).clicked(){open=true;}
             });
@@ -91,11 +91,11 @@ pub(super) fn draw_atlas_outland_tier(
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("OUTLAND TIER"))
-                    .size(10.0).strong().color(DIM));
+                    .size(crate::app::typography::CAPTION).strong().color(DIM));
                 ui.label(RichText::new(match active{
                     Some(tier)=>tr_dynamic(format!("{} active",tier_name(tier))),
                     None=>tr("Awaiting game state").to_owned()
-                }).size(11.0).strong().color(if active.is_some(){GOOD}else{WARN}));
+                }).size(crate::app::typography::SECONDARY).strong().color(if active.is_some(){GOOD}else{WARN}));
                 let label=pending.map(|tier|
                     tr_dynamic(format!("Requesting {}…",tier_name(tier))))
                     .or_else(||active.map(|tier|tier_name(tier)))
@@ -125,18 +125,18 @@ pub(super) fn draw_atlas_outland_tier(
                         "Waiting for {} confirmation",tier_name(tier))));
                 }else if level.is_none(){
                     ui.label(RichText::new(tr("Trainer level unavailable"))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }else if level.is_some_and(|level|level<minimum_level){
                     ui.label(RichText::new(tr_dynamic(format!(
                         "Unlocks at trainer Lv {minimum_level}")))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }else if !live{
                     ui.label(RichText::new(tr("Offline · read only"))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
             });
             if let Some(message)=view.outland_tier_error.as_deref(){
-                ui.label(RichText::new(message).size(10.0).color(WARN));
+                ui.label(RichText::new(message).size(crate::app::typography::CAPTION).color(WARN));
             }
         });
     if let Some(tier)=request{
@@ -152,7 +152,7 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
         .size(16.0).strong().color(TEXT));
     ui.label(RichText::new(
         tr("Current measured results and best modeled unlocked hunts, side by side. Unknown and stale values remain unavailable.")
-    ).size(11.0).color(MUTED));
+    ).size(crate::app::typography::SECONDARY).color(MUTED));
     let mut views=Vec::new();
     for index in 0..app.runtimes.len(){
         let profile=app.runtimes[index].game.profile;
@@ -186,7 +186,7 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                     .show(ui,|ui|{
                         ui.set_min_width(ui.available_width());
                         ui.horizontal_wrapped(|ui|{
-                            ui.label(RichText::new(name).strong().size(14.0).color(TEXT));
+                            ui.label(RichText::new(name).strong().size(crate::app::typography::CARD_TITLE).color(TEXT));
                             ui.colored_label(if *live{GOOD}else{WARN},
                                 if *live{tr("Live")}else{tr("Offline / stale")});
                             let (activity,color)=atlas_combat_status(view,*live);
@@ -204,11 +204,11 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                         };
                         ui.label(RichText::new(format!(
                             "Location: {location}"
-                        )).size(11.0).color(TEXT));
+                        )).size(crate::app::typography::SECONDARY).color(TEXT));
                         ui.label(RichText::new(format!(
                             "Lead: {}",view.active_pokemon.as_ref()
                                 .map(|p|p.name.as_str()).unwrap_or("—")
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                         let current_model=view.hunt_slug.as_deref()
                             .and_then(|slug|app.runtimes[*index].hunt.hunt_estimate_cache.get(slug));
                         draw_atlas_combat_cues(ui,view.active_pokemon.as_ref(),current_model.as_ref(),
@@ -239,7 +239,7 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                         }
                         ui.add_space(7.0);
                         ui.label(RichText::new(tr("TOP MODELED UNLOCKED HUNTS"))
-                            .size(10.0).strong().color(DIM));
+                            .size(crate::app::typography::CAPTION).strong().color(DIM));
                         let mut estimates=view.unlocked_hunts().filter_map(|h|{
                             app.runtimes[*index].hunt.hunt_estimate_cache.get(&h.slug)
                                 .map(|f|(h,f))
@@ -250,7 +250,7 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                                 "{}. {} · {} {}",
                                 rank+1,hunt.name,format_hunt_amount(forecast.trainer_xp_h),
                                 tr("Trainer XP/h")
-                            )).size(11.0).strong().color(TEXT));
+                            )).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             draw_atlas_combat_cues(ui,view.active_pokemon.as_ref(),Some(forecast),
                                 app.ui_options.atlas_aoe_enabled[*index]);
                         }
@@ -259,7 +259,7 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                                 app.runtimes[*index].hunt.hunt_estimate_cache.is_pending(){
                                 tr("Calculating modeled rankings...")
                             }else{tr("Not enough battle data for a reliable estimate yet.")})
-                                .size(10.0).color(MUTED));
+                                .size(crate::app::typography::CAPTION).color(MUTED));
                         }
                     });
                 ui.add_space(10.0);

@@ -410,8 +410,56 @@ pub struct BossLoot {
     pub drops: Vec<BossDrop>,
 }
 
+/// Cumulative observations since journal migration; old retained wins seed the totals.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct BossStatistics {
+    pub victories: u64,
+    pub defeats: u64,
+    pub quantities: BTreeMap<u64, u64>,
+    pub drop_encounters: BTreeMap<u64, u64>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+struct BossJournal {
+    entries: Vec<BossLoot>,
+    statistics: BTreeMap<String, BossStatistics>,
+}
+
+impl BossJournal {
+    fn record_victory(&mut self, item: BossLoot) {
+        record_victory(&mut self.statistics, &item);
+        self.entries.push(item);
+        if self.entries.len() > MAX_LOOT { self.entries.remove(0); }
+    }
+    fn record_defeat(&mut self, key: &str) {
+        let stats = self.statistics.entry(key.to_owned()).or_default();
+        stats.defeats = stats.defeats.saturating_add(1);
+    }
+    fn from_legacy(entries: Vec<BossLoot>) -> Self {
+        let mut journal = Self::default();
+        for item in entries { journal.record_victory(item); }
+        journal
+    }
+}
+
+fn record_victory(statistics: &mut BTreeMap<String, BossStatistics>, item: &BossLoot) {
+    if item.key.is_empty() { return; }
+    let stats = statistics.entry(item.key.clone()).or_default();
+    stats.victories = stats.victories.saturating_add(1);
+    let mut seen = std::collections::BTreeSet::new();
+    for drop in &item.drops {
+        let quantity = stats.quantities.entry(drop.item_id).or_default();
+        *quantity = quantity.saturating_add(drop.quantity);
+        if seen.insert(drop.item_id) {
+            let count = stats.drop_encounters.entry(drop.item_id).or_default();
+            *count = count.saturating_add(1);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct BossView {
+    pub statistics: Arc<BTreeMap<String, BossStatistics>>,
     pub catalog_ready: bool,
     pub state_known: bool,
     pub catalog: Vec<BossEntry>,
@@ -491,7 +539,7 @@ fn log_path(profile: GameProfile, nick: &str) -> Result<PathBuf, String> {
     }
     Ok(data_root()?.join("Boss").join(format!("{}-{hash:016x}.json", profile.name())))
 }
-fn save_log(path: &PathBuf, entries: &[BossLoot]) -> Result<(), String> {
+fn save_log(path: &PathBuf, entries: &BossJournal) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Boss log directory: {e}"))?;
     }
@@ -503,13 +551,13 @@ fn save_log(path: &PathBuf, entries: &[BossLoot]) -> Result<(), String> {
 
 /// Never overwrite a journal that could not be read. Damaged JSON is moved
 /// aside before a new journal is allowed to use the original path.
-fn load_log(path: &PathBuf) -> Result<(Vec<BossLoot>, Option<String>), String> {
+fn load_log(path: &PathBuf) -> Result<(BossJournal, Option<String>), String> {
     // On Windows reading a directory can succeed with empty bytes. Never
     // quarantine or rename anything except an actual regular journal file.
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound =>
-            return Ok((Vec::new(), None)),
+            return Ok((BossJournal::default(), None)),
         Err(error) => return Err(format!(
             "Boss loot journal metadata unavailable (original preserved): {error}"
         )),
@@ -520,12 +568,14 @@ fn load_log(path: &PathBuf) -> Result<(Vec<BossLoot>, Option<String>), String> {
     let data = match fs::read(path) {
         Ok(data) => data,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound =>
-            return Ok((Vec::new(), None)),
+            return Ok((BossJournal::default(), None)),
         Err(error) => return Err(format!(
             "Boss loot journal cannot be read (original preserved): {error}"
         )),
     };
-    match serde_json::from_slice::<Vec<BossLoot>>(&data) {
+    match serde_json::from_slice::<BossJournal>(&data).or_else(|_| {
+        serde_json::from_slice::<Vec<BossLoot>>(&data).map(BossJournal::from_legacy)
+    }) {
         Ok(entries) => Ok((entries, None)),
         Err(error) => {
             let stamp = SystemTime::now().duration_since(UNIX_EPOCH)
@@ -541,7 +591,7 @@ fn load_log(path: &PathBuf) -> Result<(Vec<BossLoot>, Option<String>), String> {
                 let warning =
                     "Damaged boss loot history was preserved in a backup file. New victories use a fresh journal.".to_owned();
                 crate::logging::warn(&format!("{warning} {}", backup.display()));
-                return Ok((Vec::new(), Some(warning)));
+                return Ok((BossJournal::default(), Some(warning)));
             }
             Err(format!(
                 "Boss loot JSON is invalid ({error}); no unused backup name available"
@@ -550,20 +600,29 @@ fn load_log(path: &PathBuf) -> Result<(Vec<BossLoot>, Option<String>), String> {
     }
 }
 struct LootWriter {
-    entries: Arc<Mutex<Vec<BossLoot>>>,
+    entries: Arc<Mutex<BossJournal>>,
     wake: Option<mpsc::SyncSender<()>>,
     worker: Option<thread::JoinHandle<()>>,
     status: Arc<Mutex<LootWriteStatus>>,
 }
 impl LootWriter {
-    fn start(profile: GameProfile, nick: &str) -> Result<(Self, Vec<BossLoot>, Option<String>), String> {
+    fn start(profile: GameProfile, nick: &str) -> Result<(Self, BossJournal, Option<String>), String> {
         // Ownership survives a previous disconnected socket until its last
         // asynchronous write finishes; no new reader can race an old writer.
         let lease = gate(profile).acquire();
-        let path = log_path(profile, nick)?;
-        let (existing, load_warning) = load_log(&path)?;
-        let existing: Vec<BossLoot> = existing.into_iter().rev().take(MAX_LOOT)
-            .collect::<Vec<_>>().into_iter().rev().collect();
+        let legacy_path = log_path(profile, nick)?;
+        // A separate versioned path prevents an older controller from treating
+        // the new object-format journal as corrupt. Preserve its original array.
+        let path = legacy_path.with_extension("stats-v1.json");
+        let read_path = match fs::symlink_metadata(&path) {
+            Ok(_) => &path,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => &legacy_path,
+            Err(error) => return Err(format!("Boss statistics journal metadata unavailable: {error}")),
+        };
+        let (existing, load_warning) = load_log(read_path)?;
+        let mut existing = existing;
+        let excess = existing.entries.len().saturating_sub(MAX_LOOT);
+        existing.entries.drain(..excess);
         let entries = Arc::new(Mutex::new(existing.clone()));
         let writer_entries = Arc::clone(&entries);
         let status = Arc::new(Mutex::new(LootWriteStatus::default()));
@@ -584,7 +643,7 @@ impl LootWriter {
                 while rx.try_recv().is_ok() {}
                 let result = writer_entries.lock()
                     .map_err(|_| "Boss loot snapshot lock poisoned".to_owned())
-                    .and_then(|entries| save_log(&path, entries.as_slice()));
+                    .and_then(|entries| save_log(&path, &entries));
                 match result {
                     Ok(()) => {
                         if let Ok(mut state) = writer_status.lock() {
@@ -635,8 +694,16 @@ impl LootWriter {
     }
     fn append(&self, item: BossLoot) {
         if let Ok(mut entries) = self.entries.lock() {
-            entries.push(item);
-            if entries.len() > MAX_LOOT { entries.remove(0); }
+            entries.record_victory(item);
+            if let Ok(mut state) = self.status.lock() { state.unsaved = true; }
+            if let Some(wake) = self.wake.as_ref() { let _ = wake.try_send(()); }
+        }
+    }
+}
+impl LootWriter {
+    fn record_defeat(&self, key: &str) {
+        if let Ok(mut journal) = self.entries.lock() {
+            journal.record_defeat(key);
             if let Ok(mut state) = self.status.lock() { state.unsaved = true; }
             if let Some(wake) = self.wake.as_ref() { let _ = wake.try_send(()); }
         }
@@ -671,7 +738,7 @@ impl BossManager {
             Ok((writer, log, warning)) => (Some(writer), log, warning),
             Err(error) => {
                 crate::logging::warn(&format!("Boss loot journal unavailable: {error}"));
-                (None, Vec::new(), Some(
+                (None, BossJournal::default(), Some(
                     "Boss loot journal is unavailable; new drops will not survive restart".into()))
             }
         };
@@ -679,7 +746,8 @@ impl BossManager {
             .map(|writer| Arc::clone(&writer.status)).unwrap_or_default();
         Self {
             view: BossView {
-                log: Arc::new(log), storage_warning, write_status, ..Default::default()
+                log: Arc::new(log.entries), statistics: Arc::new(log.statistics),
+                storage_warning, write_status, ..Default::default()
             },
             trip: None,
             writer,
@@ -916,6 +984,7 @@ impl BossManager {
                 self.rmt_prices_fetched_at = Some(Instant::now());
             }
         }
+        let prior_arena = self.view.arena.clone();
         if let Some(boss) = frame.get("estado").and_then(|state| state.get("boss")) {
             self.view.state_known = boss.is_object();
             self.view.auto = boss.get("auto").and_then(Value::as_bool).unwrap_or(false);
@@ -944,6 +1013,9 @@ impl BossManager {
                 }
             }
         }
+        // A terminal snapshot may already have cleared the arena before its
+        // keyless event is consumed. Use the preceding arena only once.
+        let mut prior_terminal_arena = if self.view.arena.is_none() { prior_arena } else { None };
         if let Some(events) = frame.get("ev").and_then(Value::as_array) {
             for event in events {
                 match event.get("k").and_then(Value::as_str) {
@@ -953,13 +1025,20 @@ impl BossManager {
                         // the encounter ends, retaining arena would make Overview
                         // report a boss fight indefinitely during a normal hunt.
                         let ended_key = event.get("key").and_then(Value::as_str);
-                        if self.view.arena.is_some() &&
-                            ended_key.is_none_or(|key|
-                                self.view.arena.as_deref() == Some(key)) {
+                        let active_key = self.view.arena.clone().or_else(|| prior_terminal_arena.take());
+                        let context_key = active_key.as_deref()
+                            .or_else(|| self.trip.as_ref().map(|trip| trip.key.as_str()));
+                        let matches_context = context_key.is_none() ||
+                            ended_key.is_none_or(|key| context_key == Some(key));
+                        if active_key.is_some() && matches_context {
                             self.view.arena = None;
                         }
-                        self.view.cooldown_until =
-                            Some(Instant::now() + BOSS_NEXT_FIGHT_DELAY);
+                        // A delayed victory may contain legitimate loot, but must
+                        // not change the active/requested encounter's cooldown.
+                        if matches_context {
+                            self.view.cooldown_until =
+                                Some(Instant::now() + BOSS_NEXT_FIGHT_DELAY);
+                        }
                         let drops = event.get("drops").and_then(Value::as_array)
                             .into_iter().flatten().filter_map(|drop| {
                                 let item_id = drop.get("itemId")?.as_u64()?;
@@ -970,19 +1049,21 @@ impl BossManager {
                         let entry = BossLoot {
                             at: SystemTime::now().duration_since(UNIX_EPOCH)
                                 .unwrap_or_default().as_secs(),
-                            key: event.get("key").and_then(Value::as_str)
-                                .unwrap_or("").to_owned(),
+                            key: ended_key.or(active_key.as_deref()).unwrap_or("").to_owned(),
                             boss: event.get("nome").and_then(Value::as_str)
+                                .or_else(|| ended_key.or(active_key.as_deref()).and_then(|key|
+                                    self.view.catalog.iter().find(|entry| entry.key == key).map(|entry| entry.name.as_str())))
                                 .unwrap_or("Boss").to_owned(),
                             drops,
                         };
+                        record_victory(Arc::make_mut(&mut self.view.statistics), &entry);
                         let log = Arc::make_mut(&mut self.view.log);
                         log.push(entry.clone());
                         if log.len() > MAX_LOOT { log.remove(0); }
                         if let Some(writer) = &self.writer { writer.append(entry); }
                         if let Some(trip) = self.trip.as_mut() {
-                            if !trip.repeat && trip.stage == Stage::Running &&
-                                trip.confirmed && event.get("key").and_then(Value::as_str)
+                            if matches_context && !trip.repeat && trip.stage == Stage::Running &&
+                                trip.confirmed && ended_key.or(active_key.as_deref())
                                     == Some(trip.key.as_str()) {
                                 trip.ended = true;
                             }
@@ -990,22 +1071,44 @@ impl BossManager {
                     }
                     Some("bossPerdeu") | Some("bossSaiu") => {
                         let ended_key = event.get("key").and_then(Value::as_str);
-                        if self.view.arena.is_some() &&
-                            ended_key.is_none_or(|key|
-                                self.view.arena.as_deref() == Some(key)) {
-                            self.view.arena = None;
+                        let active_key = self.view.arena.clone().or_else(|| prior_terminal_arena.take());
+                        let matches_arena = active_key.as_deref().is_some_and(|active|
+                            ended_key.is_none_or(|key| key == active));
+                        if active_key.is_some() && !matches_arena { continue; }
+                        let matches_trip = self.trip.as_ref().is_some_and(|trip|
+                            trip.stage == Stage::Running && trip.confirmed &&
+                            ended_key.or(active_key.as_deref()) == Some(trip.key.as_str()));
+                        if matches_arena { self.view.arena = None; }
+                        if matches_arena || matches_trip || self.trip.is_none() {
+                            self.view.cooldown_until =
+                                Some(Instant::now() + BOSS_NEXT_FIGHT_DELAY);
                         }
-                        self.view.cooldown_until =
-                            Some(Instant::now() + BOSS_NEXT_FIGHT_DELAY);
-                        if let Some(trip) = self.trip.as_mut() {
-                            if !trip.repeat { trip.ended = true; }
+                        if matches_trip {
+                            if let Some(trip) = self.trip.as_mut() {
+                                if !trip.repeat { trip.ended = true; }
+                            }
+                        }
+                        if (matches_arena || matches_trip || self.trip.is_none()) &&
+                            event.get("k").and_then(Value::as_str) == Some("bossPerdeu") {
+                            if let Some(key) = ended_key.or(active_key.as_deref())
+                                .filter(|key| !key.is_empty()) {
+                                let stats = Arc::make_mut(&mut self.view.statistics)
+                                    .entry(key.to_owned()).or_default();
+                                stats.defeats = stats.defeats.saturating_add(1);
+                                if let Some(writer) = &self.writer { writer.record_defeat(key); }
+                            }
                         }
                     }
                     Some("bossEntrou") => {
+                        prior_terminal_arena = None;
+                        let key = event.get("key").and_then(Value::as_str);
+                        let expected = self.view.arena.as_deref()
+                            .or_else(|| self.trip.as_ref().map(|trip| trip.key.as_str()));
+                        if expected.is_some() && key.is_some() && key != expected { continue; }
                         self.view.cooldown_until = None;
                         if let Some(trip) = self.trip.as_mut() {
-                            if event.get("key").and_then(Value::as_str)
-                                .map_or(true, |key| key == trip.key) {
+                            if trip.stage == Stage::Running &&
+                                key.is_none_or(|key| key == trip.key) {
                                 trip.confirmed = true;
                             }
                         }
@@ -1951,7 +2054,7 @@ mod tests {
         let damaged = b"invalid boss journal, keep me";
         fs::write(&path, damaged).unwrap();
         let (loaded, warning) = load_log(&path).unwrap();
-        assert!(loaded.is_empty());
+        assert!(loaded.entries.is_empty());
         assert!(warning.unwrap_or_default().contains("preserved"));
         assert!(!path.exists());
         let quarantined = fs::read_dir(&root).unwrap()
@@ -1962,8 +2065,8 @@ mod tests {
         let fresh = BossLoot {
             at: 1, key: "bronze".into(), boss: "Bronze Boss".into(), drops: vec![],
         };
-        save_log(&path, &[fresh.clone()]).unwrap();
-        assert_eq!(load_log(&path).unwrap().0, vec![fresh]);
+        save_log(&path, &BossJournal::from_legacy(vec![fresh.clone()])).unwrap();
+        assert_eq!(load_log(&path).unwrap().0.entries, vec![fresh]);
         assert_eq!(fs::read(&quarantined).unwrap(), damaged);
         fs::remove_dir_all(root).unwrap();
     }
@@ -1979,6 +2082,50 @@ mod tests {
         assert!(load_log(&journal).is_err());
         assert!(journal.is_dir(), "the invalid journal path must not be renamed");
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn unrelated_loss_does_not_end_confirmed_trip_or_set_cooldown() {
+        let mut m = manager();
+        let mut nav = HuntNavigator::default();
+        let now = Instant::now();
+        let mut view = hunt();
+        view.in_center = true;
+        m.start("bronze", false, &view, &mut nav, now).unwrap();
+        assert!(matches!(m.next_action(&view, &mut nav, now), Some(GameCommand::BossEnter(_))));
+        m.ingest(&json!({"ev":[{"k":"bossEntrou","key":"bronze"}]}));
+        m.ingest(&json!({"ev":[{"k":"bossPerdeu","key":"other"}]}));
+        assert!(!m.trip.as_ref().unwrap().ended);
+        assert!(m.view.cooldown_until.is_none());
+        m.ingest(&json!({"ev":[{"k":"bossPerdeu","key":"bronze"}]}));
+        assert!(m.trip.as_ref().unwrap().ended);
+        assert_eq!(m.view.statistics["bronze"].defeats, 1);
+    }
+
+    #[test]
+    fn keyless_loss_in_terminal_snapshot_uses_preceding_arena() {
+        let mut m = manager();
+        m.ingest(&json!({"estado":{"boss":{"auto":false,"arena":{"key":"bronze"}}}}));
+        m.ingest(&json!({"estado":{"boss":{"auto":false,"arena":null}},
+            "ev":[{"k":"bossPerdeu"}]}));
+        assert_eq!(m.view.statistics["bronze"].defeats, 1);
+        assert!(m.view.cooldown_until.is_some());
+    }
+
+    #[test]
+    fn journal_counts_outlive_retained_history_and_legacy_migrates() {
+        let entry = BossLoot { at: 1, key: "bronze".into(), boss: "Bronze".into(),
+            drops: vec![BossDrop { item_id: 70, quantity: 2 }, BossDrop { item_id: 70, quantity: 1 }] };
+        let mut journal = BossJournal::from_legacy(vec![entry; MAX_LOOT + 1]);
+        journal.record_defeat("bronze");
+        assert_eq!(journal.entries.len(), MAX_LOOT);
+        let stats = &journal.statistics["bronze"];
+        assert_eq!(stats.victories, (MAX_LOOT + 1) as u64);
+        assert_eq!(stats.defeats, 1);
+        assert_eq!(stats.drop_encounters[&70], stats.victories);
+        assert_eq!(stats.quantities[&70], stats.victories * 3);
+        let bytes = serde_json::to_vec(&journal).unwrap();
+        assert_eq!(serde_json::from_slice::<BossJournal>(&bytes).unwrap(), journal);
     }
 
     #[test]

@@ -385,7 +385,7 @@ impl ControllerApp {
 }
 fn kick_metric(ui: &mut egui::Ui, title: &str, value: String, tone: Color32) {
     ui.vertical(|ui| {
-        ui.label(RichText::new(title).size(10.0).color(MUTED));
+        ui.label(RichText::new(title).size(crate::app::typography::CAPTION).color(MUTED));
         ui.label(RichText::new(value).size(19.0).strong().color(tone));
     });
 }
@@ -522,25 +522,25 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
                         "Toggle preferred streamer (favorites fill slots first)",
                         "Alternar streamer favorito (favoritos ocupam as vagas primeiro)"))
                     .clicked();
-                ui.label(RichText::new(&channel.slug).size(12.0).strong().color(TEXT));
-                ui.label(RichText::new(state).size(10.0).color(state_color));
+                ui.label(RichText::new(&channel.slug).size(crate::app::typography::CONTROL).strong().color(TEXT));
+                ui.label(RichText::new(state).size(crate::app::typography::CAPTION).color(state_color));
                 if selected {
                     ui.label(RichText::new(kick_label(br, "Selected", "Selecionado"))
-                        .size(10.0).color(GOOD));
+                        .size(crate::app::typography::CAPTION).color(GOOD));
                 } else if channel.live != Some(false) {
                     ui.label(RichText::new(kick_label(br, "Outside stream limit", "Fora do limite"))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }
                 ui.label(RichText::new(format!("{}: {points}",
                     kick_label(br, "Points", "Pontos")))
-                    .size(11.0).color(if channel.points.is_some() { TEXT } else { MUTED }));
+                    .size(crate::app::typography::SECONDARY).color(if channel.points.is_some() { TEXT } else { MUTED }));
                 if let Some(gained) = channel.gained.filter(|value| *value > 0) {
                     ui.label(RichText::new(format!("+{gained}"))
-                        .size(11.0).color(GOOD));
+                        .size(crate::app::typography::SECONDARY).color(GOOD));
                 }
                 if stale {
                     ui.label(RichText::new(kick_label(br, "Outdated", "Desatualizado"))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
                 open = super::ui_icons::button(ui,super::ui_icons::Icon::External,true,egui::vec2(24.0,22.0),13.0)
                     .on_hover_text(kick_label(br,
@@ -551,14 +551,14 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
             if let Some(error) = &channel.error {
                 // Keep errors visible once, without duplicating them inside
                 // expanded diagnostics or the account summary.
-                ui.label(RichText::new(kick_error_ui(error)).size(10.0).color(WARN));
+                ui.label(RichText::new(kick_error_ui(error)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Some(detail) = &channel.details {
                 ui.collapsing(kick_label(br, "Technical details", "Detalhes técnicos"), |ui| {
                     if channel.official {
                         ui.label(RichText::new(kick_label(br,
                             "Official PokéIdle channel", "Canal oficial do PokéIdle"))
-                            .size(10.0).color(MUTED));
+                            .size(crate::app::typography::CAPTION).color(MUTED));
                     }
                     let watch = &detail.watch;
                     let yes_no = |value: bool| if value {
@@ -582,7 +582,7 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
                             kick_label(br, "Viewers", "Espectadores")));
                     }
                     if let Some(error) = &watch.media.error {
-                        ui.label(RichText::new(kick_error_ui(error)).size(10.0).color(WARN));
+                        ui.label(RichText::new(kick_error_ui(error)).size(crate::app::typography::CAPTION).color(WARN));
                     }
                     if let Some(checked) = channel.checked_at {
                         ui.label(format!("{} {} s",
@@ -599,7 +599,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     let br = pt_br();
     egui::ScrollArea::vertical().id_salt("kick_workspace")
         .auto_shrink([false, true]).show(ui, |ui| {
-    ui.label(RichText::new("Kick").font(FontId::proportional(22.0))
+    ui.label(RichText::new("Kick").font(FontId::proportional(crate::app::typography::HEADING))
         .strong().color(TEXT));
     ui.add_space(8.0);
 
@@ -682,7 +682,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         .corner_radius(9.0).inner_margin(12.0).show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(&app.accounts[index].name)
-                .size(15.0).strong().color(TEXT));
+                .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
             let (status, color) = if auth_denied {
                 (kick_label(br, "Private API blocked", "API privada bloqueada"), WARN)
             } else if running {
@@ -692,7 +692,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             } else {
                 (kick_label(br, "Sign in required", "Login necessário"), MUTED)
             };
-            ui.label(RichText::new(status).size(10.0).color(color));
+            ui.label(RichText::new(status).size(crate::app::typography::CAPTION).color(color));
         });
         ui.add_space(7.0);
         ui.columns(3, |cols| {
@@ -711,12 +711,12 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 kick_label(br, "this session", "nesta sessão"),
                 snapshot.bandwidth.last_minute as f64 / 1_048_576.0,
                 kick_label(br, "last 60 seconds", "últimos 60 segundos"),
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
         }
         ui.label(RichText::new(kick_label(br,
             "Media receiving counts recent transfers, not confirmed views. Earned points count only observed balance increases.",
             "Recebendo mídia conta transferências recentes, não visualizações confirmadas. Pontos ganhos contam apenas aumentos observados do saldo."))
-            .size(9.0).color(DIM));
+            .size(crate::app::typography::MICRO).color(DIM));
     });
 
     if auth_denied {
@@ -730,7 +730,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 "A private Kick request was blocked (401/403). This may be temporary. Monitoring is paused; enter the token again to reconnect.",
                 "Uma solicitação privada da Kick foi bloqueada (401/403). Isso pode ser temporário. O monitoramento foi pausado; informe o token novamente para reconectar.")
         })
-            .size(11.0).color(WARN));
+            .size(crate::app::typography::SECONDARY).color(WARN));
         if app.runtimes[index].kick.kick_saved_login {
             if ui.small_button(kick_label(br, "Retry Kick connection", "Tentar conexão Kick novamente")).clicked() {
                 app.stop_kick_account(index);
@@ -745,7 +745,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         snapshot.error.as_ref())
     {
         ui.add_space(5.0);
-        ui.label(RichText::new(kick_error_ui(error)).size(10.0).color(WARN));
+        ui.label(RichText::new(kick_error_ui(error)).size(crate::app::typography::CAPTION).color(WARN));
     }
 
     ui.add_space(10.0);
@@ -754,18 +754,18 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             .corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
             ui.label(RichText::new(kick_label(br,
                 "Connect your Kick account", "Conecte sua conta Kick"))
-                .size(13.0).strong().color(TEXT));
+                .size(crate::app::typography::BODY).strong().color(TEXT));
             ui.label(RichText::new(kick_label(br,
                 "Enter Kick in the regular Firefox window. When detected, Moth imports the session and closes the temporary window.",
                 "Entre na Kick pela janela comum do Firefox. Ao detectar a sessão, o Moth importa o login e fecha a janela temporária."))
-                .size(11.0).color(MUTED));
+                .size(crate::app::typography::SECONDARY).color(MUTED));
             ui.horizontal_wrapped(|ui| {
                 let busy = matches!(login_status,
                     crate::native_kick_login::LoginStatus::Running);
                 if busy {
                     ui.label(RichText::new(kick_label(br,
                         "Complete sign-in in Firefox…", "Conclua o login no Firefox…"))
-                        .size(11.0).color(WARN));
+                        .size(crate::app::typography::SECONDARY).color(WARN));
                     if ui.small_button(kick_label(br, "Cancel", "Cancelar")).clicked() {
                         crate::native_kick_login::cancel(profile);
                     }
@@ -777,18 +777,18 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 }
             });
             if let crate::native_kick_login::LoginStatus::Error(error) = &login_status {
-                ui.label(RichText::new(kick_error_ui(error)).size(10.0)
+                ui.label(RichText::new(kick_error_ui(error)).size(crate::app::typography::CAPTION)
                     .color(if error == "Kick login cancelled" { MUTED } else { WARN }));
             }
             ui.collapsing(kick_label(br, "Advanced: enter token manually", "Avançado: informar token manualmente"), |ui| {
                 ui.label(RichText::new(kick_label(br,
                     "While signed in at kick.com: press F12 → Network → reload the page → open a kick.com API request → Request Headers → Authorization: Bearer … → copy only the value after Bearer.",
                     "Com a conta conectada em kick.com: pressione F12 → Rede → recarregue a página → abra uma requisição da API kick.com → Cabeçalhos da requisição → Authorization: Bearer … → copie apenas o valor depois de Bearer."))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
                 ui.label(RichText::new(kick_label(br,
                     "Keep this token private: it grants access to your Kick session.",
                     "Mantenha este token privado: ele dá acesso à sua sessão da Kick."))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
                 ui.add_space(4.0);
                 ui.add(egui::TextEdit::singleline(&mut app.runtimes[index].kick.kick_api_token_input)
                     .password(true)
@@ -808,7 +808,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(kick_label(br,
                 "Credentials are stored locally. Removing the login stops monitoring.",
                 "As credenciais ficam salvas localmente. Remover o login encerra o monitoramento."))
-                .size(10.0).color(MUTED));
+                .size(crate::app::typography::CAPTION).color(MUTED));
             if ui.small_button(kick_label(br, "Forget login", "Esquecer login")).clicked() {
                 app.forget_kick_account(index);
             }
@@ -825,11 +825,11 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
 
     ui.label(RichText::new(kick_label(br, "Channels", "Canais"))
-        .size(15.0).strong().color(TEXT));
+        .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(kick_label(br,
             "Maximum simultaneous streams", "Máximo de streams simultâneas"))
-            .size(11.0).color(TEXT));
+            .size(crate::app::typography::SECONDARY).color(TEXT));
         let limit = &mut app.runtimes[index].kick.kick_stream_preferences.max_streams;
         let slider = ui.add(egui::Slider::new(limit, 0..=12).show_value(true));
         if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
@@ -839,15 +839,15 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     ui.label(RichText::new(kick_label(br,
         "Recommended minimum: 2 simultaneous Kick streams. Set 0 to pause all streams.",
         "Mínimo recomendado: 2 streams da Kick simultâneas. Use 0 para pausar todas as streams."))
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     ui.label(RichText::new(kick_label(br,
         "Star preferred streamers. Favorites fill slots in the order you star them; other live official channels fill the rest.",
         "Marque seus streamers favoritos. Eles ocupam vagas na ordem em que foram marcados; outros canais oficiais ao vivo ocupam o restante."))
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     ui.label(RichText::new(kick_label(br,
         "The Open channel button opens Kick in this account's Firefox profile without automation flags.",
         "O botão Abrir canal abre a Kick no perfil Firefox desta conta sem sinalizadores de automação."))
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     ui.add_space(6.0);
 
     let active_count = channel_list.iter().filter(|channel|
@@ -870,7 +870,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             kick_label(br,
                 "No live channels confirmed right now. The monitor will keep checking.",
                 "Nenhum canal ao vivo confirmado no momento. O monitor continuará verificando.")
-        }).size(11.0).color(MUTED));
+        }).size(crate::app::typography::SECONDARY).color(MUTED));
     }
     for channel in channel_list.iter().filter(|channel| channel.live != Some(false)) {
         let (open, favorite_clicked) = kick_channel_line(ui, channel,
@@ -908,12 +908,12 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         ui.label(RichText::new(kick_label(br,
             "Official channels come from PokéIdle when connected. Add optional Kick channels here.",
             "Os canais oficiais vêm do PokéIdle quando conectado. Adicione canais extras da Kick aqui."))
-            .size(11.0).color(MUTED));
+            .size(crate::app::typography::SECONDARY).color(MUTED));
         if !configured.is_empty() {
             ui.horizontal_wrapped(|ui| {
                 for slug in configured {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(slug).size(11.0).color(TEXT));
+                        ui.label(RichText::new(slug).size(crate::app::typography::SECONDARY).color(TEXT));
                         if ui.small_button("×")
                             .on_hover_text(kick_label(br, "Remove channel", "Remover canal"))
                             .clicked() {
@@ -937,7 +937,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(kick_label(br,
                 "More channels available than slots. Favorites take priority.",
                 "Há mais canais que vagas. Favoritos têm prioridade."))
-                .size(10.0).color(MUTED));
+                .size(crate::app::typography::CAPTION).color(MUTED));
         }
     });
     });

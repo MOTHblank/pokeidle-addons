@@ -21,7 +21,7 @@ pub(super) fn draw_browser_controls(
                 ui.add_space(12.0);
                 ui.label(
                     RichText::new(tr("KICK MULTISTREAM"))
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .strong()
                         .color(DIM),
                 );
@@ -39,19 +39,19 @@ pub(super) fn draw_browser_controls(
                                     channels.len(),
                                     tr("live KICK channels:")
                                 ))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .strong()
                                 .color(GOOD),
                             );
                             ui.label(
                                 RichText::new(channels.join(" · "))
-                                    .size(10.0)
+                                    .size(crate::app::typography::CAPTION)
                                     .color(TEXT),
                             );
                             ui.add_space(4.0);
                             ui.label(
                                 RichText::new(link.as_str())
-                                    .size(10.0)
+                                    .size(crate::app::typography::CAPTION)
                                     .color(ACCENT),
                             );
                             ui.horizontal_wrapped(|ui| {
@@ -74,13 +74,13 @@ pub(super) fn draw_browser_controls(
                             });
                             ui.label(
                                 RichText::new(tr("Copy link copies a MultiKick URL; Open live channels opens each stream individually in your regular browser."))
-                                    .size(9.0)
+                                    .size(crate::app::typography::MICRO)
                                     .color(MUTED),
                             );
                         } else {
                             ui.label(
                                 RichText::new(tr("No live KICK channels detected."))
-                                    .size(10.0)
+                                    .size(crate::app::typography::CAPTION)
                                     .color(MUTED),
                             );
                         }
@@ -90,7 +90,7 @@ pub(super) fn draw_browser_controls(
                 ui.horizontal(|ui| {
                     ui.label(
                         RichText::new(tr(if health.telemetry_is_fresh() || health.last_successful_probe_at.is_none() { "OPEN TABS" } else { "Last reported tabs" }))
-                            .size(9.0)
+                            .size(crate::app::typography::MICRO)
                             .strong()
                             .color(DIM),
                     );
@@ -100,14 +100,14 @@ pub(super) fn draw_browser_controls(
                             ui.label(
                                 RichText::new(format!("{} · {} {}",
                                     tr("Tabs checked"), age.as_secs() / 60, tr("min ago")))
-                                    .size(9.0).color(DIM),
+                                    .size(crate::app::typography::MICRO).color(DIM),
                             );
                         }
                         if ui
                             .add(
                                 egui::Button::new(
                                     RichText::new("+")
-                                        .size(13.0)
+                                        .size(crate::app::typography::BODY)
                                         .strong()
                                 )
                                 .min_size(egui::vec2(24.0, 22.0)),
@@ -223,7 +223,7 @@ pub(super) fn draw_browser_controls(
                         if health.tabs.is_empty() {
                             ui.label(
                                 RichText::new(tr(if !running { "No active browser tabs" } else if !health.telemetry_is_fresh() { "Tab list not currently verified" } else if !health.game_ready { "Tab list unavailable while game loads" } else { "No top-level tabs reported" }))
-                                    .size(10.0)
+                                    .size(crate::app::typography::CAPTION)
                                     .color(DIM),
                             );
                         } else {
@@ -232,7 +232,7 @@ pub(super) fn draw_browser_controls(
                                     super::ui_icons::show(ui,super::ui_icons::Icon::Dot,9.0,MUTED);
                                     ui.label(
                                         RichText::new(tr(&tab.kind))
-                                            .size(9.0)
+                                            .size(crate::app::typography::MICRO)
                                             .strong()
                                             .color(TEXT),
                                     );
@@ -241,7 +241,7 @@ pub(super) fn draw_browser_controls(
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(compact_text(title,54))
-                                                .size(9.0)
+                                                .size(crate::app::typography::MICRO)
                                                 .color(MUTED),
                                         )
                                         .truncate(),

@@ -24,27 +24,27 @@ pub(super) fn draw_game_automation_contents(app: &mut ControllerApp, ui: &mut eg
         egui::Frame::new().fill(PANEL).corner_radius(10.0)
             .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr("Game automation")).size(13.0).strong().color(TEXT));
+                ui.label(RichText::new(tr("Game automation")).size(crate::app::typography::BODY).strong().color(TEXT));
                 if ui.small_button(tr("Reload game settings")).clicked() {
                     app.runtimes[index].automation.automation_draft=AutomationDraft::from_server(automation);
                 }
                 if let Some(field)=snapshot.native_automation.pending_field.as_deref() {
                     ui.label(RichText::new(format!("{}: {field}",tr("Awaiting confirmation")))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
                 ui.label(RichText::new(format!("{}: {} · {}: {}",
                     tr("Confirmed"),snapshot.native_automation.confirmed,
                     tr("Queued"),snapshot.native_automation.queued))
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
             });
             if let Some(error)=snapshot.native_automation.error.as_deref(){
-                ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(10.0).color(WARN));
+                ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(crate::app::typography::CAPTION).color(WARN));
             }
             ui.label(RichText::new(tr(
                 "Changes only take effect after PokéIdle confirms them."
-            )).size(10.0).color(DIM));
+            )).size(crate::app::typography::CAPTION).color(DIM));
             ui.add_space(8.0);
-            ui.label(RichText::new(tr("Recovery & selling")).size(11.0).strong().color(MUTED));
+            ui.label(RichText::new(tr("Recovery & selling")).size(crate::app::typography::SECONDARY).strong().color(MUTED));
             ui.horizontal_wrapped(|ui| {
                 for (key, label) in [
                     ("autoPotion", "Auto Potion"),
@@ -69,7 +69,7 @@ pub(super) fn draw_game_automation_contents(app: &mut ControllerApp, ui: &mut eg
             });
             ui.add_space(5.0);
             let colecao = crate::native_automation::effective_auto_colecao(automation);
-            ui.label(RichText::new(tr("Pokémon protection")).size(11.0).strong().color(MUTED));
+            ui.label(RichText::new(tr("Pokémon protection")).size(crate::app::typography::SECONDARY).strong().color(MUTED));
             ui.horizontal_wrapped(|ui| {
                 for (line, label) in [
                     ("lendario", "Lock Legendary"),
@@ -127,14 +127,14 @@ pub(super) fn draw_game_automation_contents(app: &mut ControllerApp, ui: &mut eg
         ui.add_space(10.0);
     } else {
         ui.label(RichText::new(tr("Loading game automation settings"))
-            .size(11.0).color(WARN));
+            .size(crate::app::typography::SECONDARY).color(WARN));
     }
     let restock = &snapshot.native_restock;
     egui::Frame::new().fill(PANEL_ALT).corner_radius(10.0)
         .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(tr("Restock details"))
-                    .size(13.0).strong().color(TEXT));
+                    .size(crate::app::typography::BODY).strong().color(TEXT));
                 automation_badge(ui, "Restock", &restock.phase,
                     restock.enabled && restock.phase == "Stock OK");
             });
@@ -143,17 +143,17 @@ pub(super) fn draw_game_automation_contents(app: &mut ControllerApp, ui: &mut eg
                     restock.confirmed, tr("confirmed")));
                 if restock.pending { ui.label(RichText::new(tr("Pending")).color(WARN)); }
                 if let Some(order) = restock.last_order.as_deref() {
-                    ui.label(RichText::new(order).size(10.0).color(MUTED));
+                    ui.label(RichText::new(order).size(crate::app::typography::CAPTION).color(MUTED));
                 }
             });
             if let Some(error) = restock.last_error.as_deref() {
-                ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
             }
             ui.add_space(8.0);
             for rule in &restock.rules {
                 ui.horizontal_wrapped(|ui| {
                     let below_target=rule.current.is_some_and(|stock|stock<rule.low);
-                    ui.label(RichText::new(&rule.name).size(11.0).strong()
+                    ui.label(RichText::new(&rule.name).size(crate::app::typography::SECONDARY).strong()
                         .color(if below_target{WARN}else{TEXT}))
                         .on_hover_text(tr_dynamic(format!("Item #{}",rule.id)));
                     ui.label(RichText::new(format!(
@@ -161,22 +161,22 @@ pub(super) fn draw_game_automation_contents(app: &mut ControllerApp, ui: &mut eg
                         rule.current.map(|n|n.to_string()).unwrap_or_else(||"—".into()),
                         tr("in stock"),rule.target,
                         tr("buy at"),rule.low
-                    )).size(10.0).color(DIM));
+                    )).size(crate::app::typography::CAPTION).color(DIM));
                     let price = rule.price.map(|n|format!("{} gold",format_number(n)))
                         .unwrap_or_else(||tr("Price unavailable").into());
                     ui.label(RichText::new(format!("{} · {}",price,rule.price_source))
-                        .size(10.0).color(if rule.price.is_some() { MUTED } else { WARN }));
+                        .size(crate::app::typography::CAPTION).color(if rule.price.is_some() { MUTED } else { WARN }));
                 });
             }
             if restock.enabled && restock.rules.is_empty() {
                 ui.label(RichText::new(tr("No valid restock rules configured"))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
         });
     ui.add_space(10.0);
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(tr("Restock is configured on each Overview account card"))
-            .size(11.0).color(MUTED));
+            .size(crate::app::typography::SECONDARY).color(MUTED));
         if ui.small_button(tr("Open restock on Overview")).clicked() {
             app.workspace.restock_open[index] = true;
             app.workspace.selected_details = None;

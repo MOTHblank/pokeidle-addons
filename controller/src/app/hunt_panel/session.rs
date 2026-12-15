@@ -5,7 +5,7 @@ pub(super) fn draw_atlas_session(
 ) {
                     let session=&view.session;
                     ui.label(RichText::new(tr("Battle results recorded by the game"))
-                        .size(15.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                     ui.label(tr_dynamic(format!("Duration {:02}:{:02}:{:02}",
                         session.duration_secs/3600,
                         session.duration_secs%3600/60,
@@ -65,7 +65,7 @@ pub(super) fn draw_atlas_session(
                         }
                     });
                     ui.add_space(10.0);
-                    ui.label(RichText::new(tr("Balls used")).size(13.0).strong().color(TEXT));
+                    ui.label(RichText::new(tr("Balls used")).size(crate::app::typography::BODY).strong().color(TEXT));
                     if session.balls_used.is_empty(){ui.label(tr("No ball throws recorded yet."));}
                     for (id,count) in &session.balls_used {
                         let name=view.ball_names.get(id).map(String::as_str).unwrap_or(tr("Unknown ball"));
@@ -74,10 +74,10 @@ pub(super) fn draw_atlas_session(
                     ui.separator();
                     ui.horizontal_wrapped(|ui|{
                         ui.label(RichText::new(tr("Items acquired from battles"))
-                            .size(13.0).strong().color(TEXT));
+                            .size(crate::app::typography::BODY).strong().color(TEXT));
                         ui.label(RichText::new(format!(
                             "{} unique drops",session.acquired.len()
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                     });
                     let mut drops=session.acquired.iter()
                         .map(|(name,qty)|(name.clone(),*qty)).collect::<Vec<_>>();
@@ -92,14 +92,14 @@ pub(super) fn draw_atlas_session(
                     }
                     if session.acquired.is_empty(){
                         ui.label(RichText::new(tr("No confirmed battle drops yet."))
-                            .size(11.0).color(MUTED));
+                            .size(crate::app::typography::SECONDARY).color(MUTED));
                     }
                     for (name,qty) in drops.iter().take(8){
                         ui.horizontal_wrapped(|ui|{
                             ui.label(RichText::new(name)
-                                .size(11.0).color(TEXT));
+                                .size(crate::app::typography::SECONDARY).color(TEXT));
                             ui.label(RichText::new(format!("×{qty}"))
-                                .size(11.0).strong().color(ACCENT));
+                                .size(crate::app::typography::SECONDARY).strong().color(ACCENT));
                         });
                     }
                     if drops.len()>8{
@@ -150,7 +150,7 @@ pub(super) fn draw_atlas_session(
                                 ));
                                 ui.label(RichText::new(
                                     tr("These are persistent totals, not historical XP/hour; per-hunt elapsed time is not currently retained.")
-                                ).size(10.0).color(MUTED));
+                                ).size(crate::app::typography::CAPTION).color(MUTED));
                             }
                         }else{
                             ui.label(tr("No current hunt ID is available for historical grouping."));

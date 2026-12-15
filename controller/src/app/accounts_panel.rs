@@ -41,9 +41,9 @@ pub(super) fn draw_accounts_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
 
     ui.label(RichText::new(tr("Account Manager"))
-        .font(FontId::proportional(22.0)).strong().color(TEXT));
+        .font(FontId::proportional(crate::app::typography::HEADING)).strong().color(TEXT));
     ui.label(RichText::new(tr("Manage up to four accounts. Firefox is only needed to sign in."))
-        .size(11.0).color(MUTED));
+        .size(crate::app::typography::SECONDARY).color(MUTED));
     ui.add_space(12.0);
 
     let gap = 12.0;
@@ -92,7 +92,7 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
         .corner_radius(10.0).inner_margin(12.0).show(ui, |ui| {
         let mut changed = false;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(profile.label()).size(15.0).strong().color(TEXT));
+            ui.label(RichText::new(profile.label()).size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 // A regular checkbox blends into the dark account cards.
                 // Make the account's enabled state obvious and clickable.
@@ -116,7 +116,7 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
                 if ui.add_sized(
                     [118.0, 30.0],
                     egui::Button::new(
-                        RichText::new(label).strong().size(12.0).color(Color32::WHITE)
+                        RichText::new(label).strong().size(crate::app::typography::CONTROL).color(Color32::WHITE)
                     )
                     .fill(fill)
                     .stroke(Stroke::new(1.5, border))
@@ -163,17 +163,17 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
                 } else {
                     format!("{} / {} channels · +{} points · {} bonuses",
                         state.active,state.desired,state.points_gained,state.bonuses_claimed)
-                }).size(10.0).color(DIM));
+                }).size(crate::app::typography::CAPTION).color(DIM));
             }
             if let Some(error)=state.error.as_deref() {
-                ui.label(RichText::new(error).size(10.0).color(WARN));
+                ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN));
             }
         }
         if let Some(error) = app.runtimes[index].session.native_error.as_deref() {
-            ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(10.0).color(WARN));
+            ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(crate::app::typography::CAPTION).color(WARN));
         }
         if let Some(error) = setup.check_error.as_deref() {
-            ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(10.0).color(WARN));
+            ui.label(RichText::new(tr_dynamic(localize_status(error.to_owned()))).size(crate::app::typography::CAPTION).color(WARN));
         }
 
         ui.add_space(7.0);
@@ -202,7 +202,7 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
             let kick_channels = kick_panel::desired_kick_channels(app, index).len();
             ui.label(RichText::new(format!("Kick · {} {}",
                 kick_channels, if pt_br() { "canais" } else { "channels" }))
-                .size(10.0).color(if kick_running { GOOD } else { MUTED }));
+                .size(crate::app::typography::CAPTION).color(if kick_running { GOOD } else { MUTED }));
             if ui.small_button(if pt_br() { "Gerenciar Kick" }
                                else { "Manage Kick" }).clicked() {
                 app.workspace.kick_selected_account = index;
@@ -236,11 +236,11 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
             if game_online {
                 ui.label(RichText::new(tr(
                     "PokéIdle is connected. Future starts can reuse your saved login."
-                )).size(10.0).color(GOOD));
+                )).size(crate::app::typography::CAPTION).color(GOOD));
             } else {
                 ui.label(RichText::new(tr(
                     "Open Firefox without monitoring, sign in to PokéIdle, then close Firefox and start the account."
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
             }
             ui.add_space(6.0);
             ui.horizontal_wrapped(|ui| {
@@ -262,7 +262,7 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
             });
             ui.label(RichText::new(tr(
                 "Twitch is optional. Use the Twitch page for the recommended code sign-in."
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
         });
         if changed {
             let trimmed = app.accounts[index].name.trim();

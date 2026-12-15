@@ -39,7 +39,7 @@ pub(super) fn draw_hunt_switch_action(
         };
         let status=|ui:&mut egui::Ui| {
             ui.label(RichText::new(tr("Waiting for a safe opening…"))
-                .size(10.0).color(WARN));
+                .size(crate::app::typography::CAPTION).color(WARN));
         };
         // Keep the physical order Button → explanation even inside the
         // right-aligned Recommendations layout.
@@ -137,15 +137,15 @@ pub(super) fn draw_atlas_combat_cues(
 ){
     let (aoe_label,aoe_color)=atlas_aoe_label(atlas_aoe_cue(lead,aoe_enabled));
     ui.horizontal_wrapped(|ui|{
-        ui.label(RichText::new(aoe_label).size(11.0).strong().color(aoe_color));
+        ui.label(RichText::new(aoe_label).size(crate::app::typography::SECONDARY).strong().color(aoe_color));
         if let Some(f)=forecast {
             ui.label(RichText::new(format!(
                 "{} {}",format_hunt_amount(f.kills_h),tr("kills/h")
-            )).size(11.0).strong().color(TEXT));
+            )).size(crate::app::typography::SECONDARY).strong().color(TEXT));
             if f.aoe {
                 ui.label(RichText::new(format!(
                     "≈{:.1} {}",f.engaged,tr("engaged targets")
-                )).size(10.0).color(ACCENT));
+                )).size(crate::app::typography::CAPTION).color(ACCENT));
             }
             let (risk,risk_color)=if f.one_hit {
                 (tr("Lethal burst").to_owned(),BAD)
@@ -154,12 +154,12 @@ pub(super) fn draw_atlas_combat_cues(
             }else{
                 (format!("{} {:.0}% HP",tr("Worst hit"),f.worst_hit_fraction*100.0),MUTED)
             };
-            ui.label(RichText::new(risk).size(10.0).strong().color(risk_color))
+            ui.label(RichText::new(risk).size(crate::app::typography::CAPTION).strong().color(risk_color))
                 .on_hover_text(tr("Worst modeled simultaneous hit as a share of your Pokémon's full HP; assumes automatic healing."));
             if f.deaths_h>0.0 {
                 ui.label(RichText::new(format!(
                     "{:.1} {}",f.deaths_h,tr("deaths/h")
-                )).size(10.0).color(WARN));
+                )).size(crate::app::typography::CAPTION).color(WARN));
             }
         }
     });
@@ -175,39 +175,39 @@ pub(super) fn draw_atlas_combat_profile(
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("COMBAT PROFILE"))
-                    .size(10.0).strong().color(DIM));
+                    .size(crate::app::typography::CAPTION).strong().color(DIM));
                 if let Some(lead)=view.active_pokemon.as_ref() {
                     ui.label(RichText::new(format!("{} · Lv {}",lead.name,lead.level))
-                        .size(11.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                 }
                 draw_atlas_combat_cues(ui,view.active_pokemon.as_ref(),current.as_ref(),aoe_enabled);
                 if let Some(lead)=view.active_pokemon.as_ref() {
                     if let Some(element)=lead.tm_elemental.as_deref() {
                         ui.label(RichText::new(format!("Z-Move {element}"))
-                            .size(10.0).color(ACCENT));
+                            .size(crate::app::typography::CAPTION).color(ACCENT));
                     }
                 }
                 if view.hunt_slug.is_some() {
                     ui.label(RichText::new(tr("≈ Map pacing · game 1.409.0"))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }
                 if view.hunt_slug.is_none() {
                     ui.label(RichText::new(tr("Select a hunt for combat projections"))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }else if current.is_none() && cache.is_pending(){
                     ui.label(RichText::new(tr("Computing combat forecasts"))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
             });
         });
 }
 pub(super) fn draw_rate(ui:&mut egui::Ui,label:&str,value:Option<f64>,source:RateSource){
     ui.vertical(|ui|{
-        ui.label(RichText::new(label).size(10.0).color(DIM));
+        ui.label(RichText::new(label).size(crate::app::typography::CAPTION).color(DIM));
         ui.label(RichText::new(value.map(format_hunt_amount)
-            .unwrap_or_else(||"—".into())).size(15.0).strong()
+            .unwrap_or_else(||"—".into())).size(crate::app::typography::SECTION_TITLE).strong()
             .color(if value.is_some() {source.color()} else {MUTED}));
-        ui.label(RichText::new(source.label()).size(9.0).color(source.color()));
+        ui.label(RichText::new(source.label()).size(crate::app::typography::MICRO).color(source.color()));
     });
 }
 
@@ -223,12 +223,12 @@ pub(super) fn atlas_pager(ui:&mut egui::Ui,page:&mut usize,count:usize,per_page:
             tr("No results").to_owned()
         }else{
             tr_dynamic(format!("Showing {}–{} of {}",first+1,last,count))
-        }).size(11.0).strong().color(TEXT));
+        }).size(crate::app::typography::SECONDARY).strong().color(TEXT));
         ui.add_space(8.0);
         if ui.add_enabled(*page>0,egui::Button::new(tr("Previous")))
             .clicked(){*page-=1;}
         ui.label(RichText::new(format!("{} / {}",*page+1,total_pages))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
         if ui.add_enabled(*page+1<total_pages,
             egui::Button::new(tr("Next"))).clicked(){*page+=1;}
     });
@@ -332,9 +332,9 @@ pub(super) fn draw_atlas_encounter(
     let name=species.map(|s|s.name.as_str()).unwrap_or(tr("Unknown species"));
     ui.push_id(spawn.id,|ui|{
         ui.horizontal_wrapped(|ui|{
-            ui.label(RichText::new(name).size(11.0).color(TEXT));
+            ui.label(RichText::new(name).size(crate::app::typography::SECONDARY).color(TEXT));
             ui.label(RichText::new(format!("#{}",spawn.id))
-                .size(10.0).color(MUTED));
+                .size(crate::app::typography::CAPTION).color(MUTED));
         });
     });
 }
@@ -400,7 +400,7 @@ pub(super) fn atlas_type_chip(ui:&mut egui::Ui,kind:&str,multiplier:f64,incoming
         .show(ui,|ui|{
             let response=ui.label(RichText::new(format!(
                 "{}  {}",atlas_type_name(kind),atlas_multiplier_text(multiplier)
-            )).size(10.0).strong().color(color));
+            )).size(crate::app::typography::CAPTION).strong().color(color));
             if multiplier==0.0{
                 response.on_hover_text(tr("Immune: no damage from this attack type."));
             }
@@ -416,7 +416,7 @@ pub(super) fn draw_atlas_selected_weaknesses(
     if selected.is_empty(){return}
     ui.horizontal_wrapped(|ui|{
         ui.label(RichText::new(tr("Damage from selected types"))
-            .size(9.0).strong().color(DIM));
+            .size(crate::app::typography::MICRO).strong().color(DIM));
         for attack in selected{
             if let Some(multiplier)=reference.and_then(|guide|
                 atlas_type_multiplier(guide,attack,defender_types)){
@@ -424,7 +424,7 @@ pub(super) fn draw_atlas_selected_weaknesses(
             }else{
                 ui.label(RichText::new(format!(
                     "{} · {}",atlas_type_name(attack),tr("Unknown")
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
             }
         }
     });
@@ -437,9 +437,9 @@ pub(super) fn draw_atlas_type_direction(
     attacker_types:&[String],defender_types:&[String],incoming:bool,
 ){
     ui.label(RichText::new(tr(if incoming{"Damage received"}else{"Damage dealt"}))
-        .size(11.0).strong().color(TEXT));
+        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
     if attacker_types.is_empty() || defender_types.is_empty(){
-        ui.label(RichText::new(tr("Type data unavailable")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("Type data unavailable")).size(crate::app::typography::CAPTION).color(MUTED));
         return;
     }
     let mut known=false;
@@ -455,9 +455,9 @@ pub(super) fn draw_atlas_type_direction(
             }
         }
         if !known{
-            ui.label(RichText::new(tr("Type data unavailable")).size(10.0).color(MUTED));
+            ui.label(RichText::new(tr("Type data unavailable")).size(crate::app::typography::CAPTION).color(MUTED));
         }else if !shown{
-            ui.label(RichText::new(tr("No type advantage (1×)")).size(10.0).color(MUTED));
+            ui.label(RichText::new(tr("No type advantage (1×)")).size(crate::app::typography::CAPTION).color(MUTED));
         }
     });
 }
@@ -483,22 +483,22 @@ pub(in crate::app) fn draw_atlas_matchup(
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("TYPE MATCHUP"))
-                    .size(12.0).strong().color(TEXT))
+                    .size(crate::app::typography::CONTROL).strong().color(TEXT))
                     .on_hover_text(tr("Type matchup assumes same-type moves; actual moves are not verified."));
                 ui.label(RichText::new(format!(
                     "{lead_name}  /  {target_name}"
-                )).size(11.0).color(ACCENT));
+                )).size(crate::app::typography::SECONDARY).color(ACCENT));
             });
-            ui.label(RichText::new(target_context).size(9.0).color(MUTED));
+            ui.label(RichText::new(target_context).size(crate::app::typography::MICRO).color(MUTED));
             ui.add_space(4.0);
             let Some(reference)=reference else{
                 ui.label(RichText::new(tr("Type matchup data unavailable"))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
                 return;
             };
             if lead_types.is_empty() || target_types.is_empty(){
                 ui.label(RichText::new(tr("Type data unavailable"))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
                 return;
             }
             if ui.available_width()>=540.0{

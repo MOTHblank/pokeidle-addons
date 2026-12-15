@@ -211,14 +211,14 @@ pub(super) fn draw_hunt_row(
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui|{
                 ui.label(RichText::new(format!("{rank:02}"))
-                    .size(12.0).strong().color(DIM));
+                    .size(crate::app::typography::CONTROL).strong().color(DIM));
                 ui.vertical(|ui|{
                     ui.add(egui::Label::new(RichText::new(&hunt.name)
-                        .strong().size(13.0).color(TEXT)).truncate())
+                        .strong().size(crate::app::typography::BODY).color(TEXT)).truncate())
                         .on_hover_text(hunt.name.as_str());
                     ui.label(RichText::new(format!(
                         "{} · {} · Lv {}",hunt.area,hunt.region,hunt.level
-                    )).size(10.0).color(MUTED));
+                    )).size(crate::app::typography::CAPTION).color(MUTED));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                     if draw_hunt_switch_action(ui,current,pending,live) {
@@ -235,17 +235,17 @@ pub(super) fn draw_hunt_row(
                 if let Some(f)=result.forecast.as_ref(){
                     ui.add_space(15.0);
                     ui.vertical(|ui|{
-                        ui.label(RichText::new(tr("Combat pace")).size(10.0).color(DIM));
+                        ui.label(RichText::new(tr("Combat pace")).size(crate::app::typography::CAPTION).color(DIM));
                         ui.label(RichText::new(format!("{:.0} {}",f.kills_h,tr("kills/h")))
-                            .size(13.0).strong().color(TEXT));
+                            .size(crate::app::typography::BODY).strong().color(TEXT));
                         ui.label(RichText::new(format!(
                             "{:.1}s/kill · {:.1}s dead + {:.1}s combat · {:.0}% coverage",
                             f.seconds_per_kill,f.dead_time_seconds_per_kill,
                             f.combat_seconds_per_kill,f.coverage*100.0
-                        )).size(9.0).color(MUTED));
+                        )).size(crate::app::typography::MICRO).color(MUTED));
                         ui.label(RichText::new(format!(
                             "{}: {:.0}",tr("Incoming damage/kill"),f.incoming_damage_per_kill
-                        )).size(9.0).color(MUTED));
+                        )).size(crate::app::typography::MICRO).color(MUTED));
                     });
                 }
             });
@@ -254,7 +254,7 @@ pub(super) fn draw_hunt_row(
                     ui.label(RichText::new(format!(
                         "{} spawn slots · {} species",
                         hunt.total_spawns,hunt.species.len()
-                    )).size(10.0).color(MUTED));
+                    )).size(crate::app::typography::CAPTION).color(MUTED));
                     let sum=hunt.species.iter().map(|s|s.weight.max(0.0)).sum::<f64>();
                     for spawn in hunt.species.iter().take(8){
                         draw_atlas_encounter(ui,spawn,sum,reference);
@@ -311,14 +311,14 @@ pub(super) fn draw_atlas_recommendations(
                     // user's decision, not an identical second status card.
                     ui.horizontal_wrapped(|ui|{
                         ui.label(RichText::new(tr("Where should I hunt?"))
-                            .size(15.0).strong().color(TEXT));
+                            .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                         ui.label(RichText::new(format!(
                             "{} {}",hunts.unlocked_hunt_count(),tr("unlocked hunts")
-                        )).size(11.0).color(MUTED));
+                        )).size(crate::app::typography::SECONDARY).color(MUTED));
                     });
                     ui.add_space(6.0);
                     ui.horizontal_wrapped(|ui|{
-                        ui.label(RichText::new(tr("Sort recommendations by")).size(12.0).strong());
+                        ui.label(RichText::new(tr("Sort recommendations by")).size(crate::app::typography::CONTROL).strong());
                         if workspace.hunt_filters.ranking==HuntRanking::PokemonXp {
                             workspace.hunt_filters.ranking=HuntRanking::TrainerXp;
                         }
@@ -381,7 +381,7 @@ pub(super) fn draw_atlas_recommendations(
                     ui.label(RichText::new(format!(
                         "{} {} · {}",
                         ranked.len(),tr("matching hunts"),tr("only current hunt has measured rates")
-                    )).size(11.0).color(MUTED));
+                    )).size(crate::app::typography::SECONDARY).color(MUTED));
                     if !live {ui.label(tr("Rankings disabled while account data is stale."));}
                     let visible=atlas_pager(ui,&mut workspace.hunt_page,ranked.len(),16);
                     ui.add_space(7.0);
@@ -402,10 +402,10 @@ pub(super) fn draw_atlas_recommendations(
                             .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
                                 ui.set_min_width(ui.available_width());
                                 ui.label(RichText::new(tr("No matching hunts"))
-                                    .size(13.0).strong().color(TEXT));
+                                    .size(crate::app::typography::BODY).strong().color(TEXT));
                                 ui.label(RichText::new(
                                     tr("Widen the search or clear the region and type filters.")
-                                ).size(11.0).color(MUTED));
+                                ).size(crate::app::typography::SECONDARY).color(MUTED));
                                 if ui.small_button(tr("Clear ranking filters")).clicked(){
                                     workspace.hunt_filters.query.clear();
                                     workspace.hunt_filters.region.clear();
@@ -430,5 +430,5 @@ pub(super) fn draw_atlas_recommendations(
                     });
                     ui.label(RichText::new(tr("Combat gold/h from confirmed receipts is separate from net wallet changes. Other-hunt gold/h uses comparable full-wave combat simulations; unknown loot boosts are excluded.")));
                     ui.label(RichText::new(tr("Experimental combat forecasts cannot apply unreported gym-podium or daily seasonal-type damage bonuses. Current-hunt measured rates already include their real effects."))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
 }

@@ -8,7 +8,7 @@ pub(super) fn draw_atlas_current(
                     let (activity,activity_color)=atlas_combat_status(hunts,live);
                     ui.horizontal_wrapped(|ui|{
                         ui.label(RichText::new(tr("Current hunt"))
-                            .size(15.0).strong().color(TEXT));
+                            .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                         crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,activity_color,RichText::new(activity).color(activity_color));
                     });
                     let current=hunts.hunts.iter().find(|h|
@@ -20,7 +20,7 @@ pub(super) fn draw_atlas_current(
                     ui.label(RichText::new(format!(
                         "{title} · {} {} · {} {}",
                         hunts.unlocked_hunt_count(),tr("unlocked hunts"),hunts.battle_kills,tr("recorded kills")
-                    )).size(11.0).color(MUTED));
+                    )).size(crate::app::typography::SECONDARY).color(MUTED));
                     ui.add_space(8.0);
                     let two_columns=ui.available_width()>=720.0;
                     ui.columns(if two_columns{2}else{1},|cols|{
@@ -28,27 +28,27 @@ pub(super) fn draw_atlas_current(
                             .stroke(Stroke::new(1.0,BORDER))
                             .inner_margin(egui::Margin::same(12))
                             .show(&mut cols[0],|ui|{
-                                ui.label(RichText::new(tr("LEAD & HUNT")).size(10.0)
+                                ui.label(RichText::new(tr("LEAD & HUNT")).size(crate::app::typography::CAPTION)
                                     .strong().color(DIM));
                                 ui.columns(2,|sides|{
                                     sides[0].vertical_centered(|ui|{
                                         ui.label(RichText::new(tr("YOUR POKÉMON"))
-                                            .size(9.0).strong().color(DIM));
+                                            .size(crate::app::typography::MICRO).strong().color(DIM));
                                         if let Some(p)=hunts.active_pokemon.as_ref(){
                                             ui.label(RichText::new(&p.name)
-                                                .size(13.0).strong().color(TEXT));
+                                                .size(crate::app::typography::BODY).strong().color(TEXT));
                                             ui.label(RichText::new(format!(
                                                 "Lv {} · {}",p.level,
                                                 if p.shiny{"Shiny"}else{tr("Active")}
-                                            )).size(10.0).color(MUTED));
+                                            )).size(crate::app::typography::CAPTION).color(MUTED));
                                         }else{
                                             ui.label(RichText::new(tr("Lead not loaded"))
-                                                .size(11.0).color(MUTED));
+                                                .size(crate::app::typography::SECONDARY).color(MUTED));
                                         }
                                     });
                                     sides[1].vertical_centered(|ui|{
                                         ui.label(RichText::new(tr("HUNT SPECIES"))
-                                            .size(9.0).strong().color(DIM));
+                                            .size(crate::app::typography::MICRO).strong().color(DIM));
                                         let hunt_name=if hunts.in_center {
                                             tr("At Pokémon Center")
                                         } else {
@@ -57,14 +57,14 @@ pub(super) fn draw_atlas_current(
                                                 .unwrap_or(tr("No confirmed hunt"))
                                         };
                                         ui.label(RichText::new(hunt_name)
-                                            .size(13.0).strong().color(TEXT));
+                                            .size(crate::app::typography::BODY).strong().color(TEXT));
                                         if let Some(h)=current.filter(|_|!hunts.in_center){
                                             ui.label(RichText::new(format!(
                                                 "Lv {} · {}",h.level,tr("hunt species")
-                                            )).size(10.0).color(MUTED));
+                                            )).size(crate::app::typography::CAPTION).color(MUTED));
                                         }else if hunts.in_center{
                                             ui.label(RichText::new(tr("Not hunting"))
-                                                .size(10.0).color(MUTED));
+                                                .size(crate::app::typography::CAPTION).color(MUTED));
                                         }
                                     });
                                 });
@@ -77,14 +77,14 @@ pub(super) fn draw_atlas_current(
                                         tr("Quality"),p.quality.map(|n|format!("{n:.3}"))
                                             .unwrap_or_else(||"—".into()),
                                         hunts.pokemon_count,tr("Pokémon in party")
-                                    )).size(10.0).color(MUTED));
+                                    )).size(crate::app::typography::CAPTION).color(MUTED));
                                     let names=["HP","ATK","DEF",tr("SpA"),tr("SpD"),"SPD"];
                                     ui.label(RichText::new(names.iter().enumerate()
                                         .map(|(i,k)|format!("{} {}",k,
                                             p.ivs[i].map(|v|v.to_string())
                                                 .unwrap_or_else(||"—".into())))
                                         .collect::<Vec<_>>().join(" · "))
-                                        .size(10.0).color(DIM));
+                                        .size(crate::app::typography::CAPTION).color(DIM));
                                 }
                             });
                         if !two_columns{cols[0].add_space(8.0);}
@@ -94,10 +94,10 @@ pub(super) fn draw_atlas_current(
                             .show(&mut cols[if two_columns{1}else{0}],|ui|{
                                 let b=&hunts.bonuses;
                                 ui.label(RichText::new(tr("BONUSES & LOCATION"))
-                                    .size(10.0).strong().color(DIM));
+                                    .size(crate::app::typography::CAPTION).strong().color(DIM));
                                 ui.label(xp_bonus_summary(b));
                                 if let Some(ranking)=guild_ranking_bonus(b) {
-                                    ui.label(RichText::new(ranking).size(10.0).color(MUTED));
+                                    ui.label(RichText::new(ranking).size(crate::app::typography::CAPTION).color(MUTED));
                                 }
                                 ui.label(format!(
                                     "{} {} · {} {}",
@@ -109,7 +109,7 @@ pub(super) fn draw_atlas_current(
                                     ui.label(RichText::new(format!(
                                         "{} · {} · Lv {} · {} {}",
                                         h.area,h.region,h.level,h.total_spawns,tr("spawn slots")
-                                    )).size(10.0).color(MUTED));
+                                    )).size(crate::app::typography::CAPTION).color(MUTED));
                                 }
                                 if hunts.pending_center {
                                     ui.colored_label(WARN,tr("Pokémon Center pending"));
@@ -119,7 +119,7 @@ pub(super) fn draw_atlas_current(
                                 }
                                 if let Some(map)=hunts.field_map.as_deref(){
                                     ui.label(RichText::new(tr_dynamic(format!("Field: {map}")))
-                                        .size(10.0).color(DIM));
+                                        .size(crate::app::typography::CAPTION).color(DIM));
                                 }
                             });
                     });
@@ -158,7 +158,7 @@ pub(super) fn draw_atlas_current(
     egui::Frame::new().fill(PANEL_ALT).corner_radius(10.0)
         .inner_margin(egui::Margin::same(13)).show(ui, |ui| {
             ui.label(RichText::new(tr("Measured during current hunt"))
-                .size(12.0).strong().color(TEXT));
+                .size(crate::app::typography::CONTROL).strong().color(TEXT));
             ui.horizontal_wrapped(|ui| {
                 for (label, amount, valid) in [
                     (tr("Trainer XP/h"), m.trainer_xp_h, live && m.valid_trainer),
@@ -169,10 +169,10 @@ pub(super) fn draw_atlas_current(
                         m.last_battle_age_secs.is_none_or(|age|age<=180)),
                 ] {
                     ui.vertical(|ui| {
-                        ui.label(RichText::new(label).size(10.0).color(DIM));
+                        ui.label(RichText::new(label).size(crate::app::typography::CAPTION).color(DIM));
                         ui.label(RichText::new(if valid {
                             format_hunt_amount(amount)
-                        } else { "—".into() }).size(15.0).strong()
+                        } else { "—".into() }).size(crate::app::typography::SECTION_TITLE).strong()
                             .color(if valid { GOOD } else { MUTED }));
                     });
                     ui.add_space(13.0);
@@ -181,13 +181,13 @@ pub(super) fn draw_atlas_current(
             ui.label(RichText::new(format!(
                 "{} · {:.0}s · {} {}",
                 hunts.sample_quality, m.seconds, m.kills, tr("kills in window")
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
         });
     ui.add_space(10.0);
     egui::Frame::new().fill(PANEL).corner_radius(9.0)
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
             ui.label(RichText::new(tr("Current hunt · estimated results"))
-                .size(12.0).strong().color(TEXT));
+                .size(crate::app::typography::CONTROL).strong().color(TEXT));
             if let Some(forecast)=hunts.hunt_slug.as_deref()
                 .and_then(|slug|estimates.get(slug)) {
                 draw_atlas_combat_cues(ui,hunts.active_pokemon.as_ref(),Some(&forecast),
@@ -210,7 +210,7 @@ pub(super) fn draw_atlas_current(
                     "{:.2}s / {} · {:.0}% {}",
                     forecast.seconds_per_kill,tr("kill"),forecast.coverage*100.0,
                     tr("species modeled")
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
                 ui.horizontal_wrapped(|ui|{
                     ui.label(format!(
                         "{} {} · {} {}",
@@ -229,20 +229,20 @@ pub(super) fn draw_atlas_current(
                         ui.label(RichText::new(format!(
                             "{channel}: measured {} / h vs model {} / h ({ratio:.2}×)",
                             format_hunt_amount(observed),format_hunt_amount(estimate)
-                        )).size(10.0).color(
+                        )).size(crate::app::typography::CAPTION).color(
                             if (ratio-1.0).abs()>=0.25 {WARN}else{MUTED}
                         ));
                     }
                 }
                 ui.label(RichText::new(
                     tr("These trainer/Pokémon streams must not be added together. Modeled gross gold excludes spending.")
-                ).size(10.0).color(MUTED));
+                ).size(crate::app::typography::CAPTION).color(MUTED));
             } else {
                 ui.label(RichText::new(if estimates.is_pending(){
                     tr("Calculating your forecast…")
                 }else{
                     tr("Combat estimate unavailable for current Pokémon.")
-                }).size(10.0).color(MUTED));
+                }).size(crate::app::typography::CAPTION).color(MUTED));
             }
         });
 

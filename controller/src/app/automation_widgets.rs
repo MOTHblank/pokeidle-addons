@@ -11,9 +11,9 @@ pub(super) fn detail_stat_line(ui: &mut egui::Ui, label: &str, value: &str) {
     if ui.available_width() < 310.0 {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(RichText::new(tr(label)).size(10.0).color(DIM));
+            ui.label(RichText::new(tr(label)).size(crate::app::typography::CAPTION).color(DIM));
             ui.add(egui::Label::new(
-                RichText::new(value).size(11.0).strong().color(TEXT),
+                RichText::new(value).size(crate::app::typography::SECONDARY).strong().color(TEXT),
             ).wrap()).on_hover_text(value);
         });
     } else {
@@ -21,12 +21,12 @@ pub(super) fn detail_stat_line(ui: &mut egui::Ui, label: &str, value: &str) {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.add_sized(
                 [108.0, 18.0],
-                egui::Label::new(RichText::new(tr(label)).size(10.0).color(DIM))
+                egui::Label::new(RichText::new(tr(label)).size(crate::app::typography::CAPTION).color(DIM))
                     .truncate(),
             ).on_hover_text(tr(label));
             ui.add(
                 egui::Label::new(
-                    RichText::new(compact_text(value, 32)).size(11.0).strong().color(TEXT),
+                    RichText::new(compact_text(value, 32)).size(crate::app::typography::SECONDARY).strong().color(TEXT),
                 ).truncate(),
             ).on_hover_text(value);
         });
@@ -40,7 +40,7 @@ pub(super) fn resource_chip(ui: &mut egui::Ui, text: &str) {
         .corner_radius(7.0)
         .inner_margin(Margin::symmetric(9, 6))
         .show(ui, |ui| {
-            ui.label(RichText::new(compact_text(text, 24)).size(10.0).color(TEXT))
+            ui.label(RichText::new(compact_text(text, 24)).size(crate::app::typography::CAPTION).color(TEXT))
                 .on_hover_text(text);
         });
 }
@@ -58,12 +58,12 @@ pub(super) fn automation_badge(ui: &mut egui::Ui, label: &str, value: &str, good
             ui.horizontal(|ui| {
                 super::ui_icons::label(ui,super::ui_icons::Icon::Dot,9.0,if good {GOOD}else{MUTED},
                     RichText::new(tr(label))
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .strong()
                         .color(if good { GOOD } else { MUTED }),
                 );
                 ui.add_space(4.0);
-                ui.label(RichText::new(compact_text(tr(value), max_chars)).size(9.0).color(TEXT))
+                ui.label(RichText::new(compact_text(tr(value), max_chars)).size(crate::app::typography::MICRO).color(TEXT))
                     .on_hover_text(tr(value));
             });
         }).response
@@ -73,7 +73,7 @@ pub(super) fn bonus_chip(ui: &mut egui::Ui, text: &str) {
     let display = compact_text(text, 38);
     let measured = ui
         .painter()
-        .layout_no_wrap(display.clone(), FontId::proportional(10.0), TEXT)
+        .layout_no_wrap(display.clone(), FontId::proportional(crate::app::typography::CAPTION), TEXT)
         .size();
 
     // Reserve the whole chip width before laying it out in a wrapping row.
@@ -98,7 +98,7 @@ pub(super) fn bonus_chip(ui: &mut egui::Ui, text: &str) {
                         egui::vec2(text_width, measured.y),
                         egui::Label::new(
                             RichText::new(display)
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .strong()
                                 .color(TEXT),
                         )

@@ -26,32 +26,32 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
         ui.horizontal_wrapped(|ui|{
             ui.label(RichText::new(tr("Automatic market buying · Moth Watch"))
-                .size(14.0).strong().color(TEXT));
+                .size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
             if let Some(status)=&live_status {
                 let state=if !status.enabled {tr("Off")} else if status.pending.is_some() {tr("Buying")} else {tr("Scanning")};
-                ui.label(RichText::new(state).size(10.0)
+                ui.label(RichText::new(state).size(crate::app::typography::CAPTION)
                     .color(if status.enabled{GOOD}else{DIM}));
                 ui.label(RichText::new(tr_dynamic(format!("{} attempts · {} purchases · {} awaiting confirmation",
-                    status.sent,status.confirmed,status.unknown))).size(10.0).color(MUTED));
+                    status.sent,status.confirmed,status.unknown))).size(crate::app::typography::CAPTION).color(MUTED));
             } else {
                 ui.label(RichText::new(tr("Your saved rules will start when this account connects"))
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
             }
         });
         ui.label(RichText::new(
             tr("Automatically buy items or Pokémon that match your rules. Works without Firefox. Buying stays off until you enable it and save.")
-        ).size(10.0).color(DIM));
+        ).size(crate::app::typography::CAPTION).color(DIM));
         ui.label(RichText::new(tr("Fast buying is enabled: checks several offers at once, retries quickly, and buys as many units as your rules and balance allow."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
         if let Some(status)=&live_status {
-            if let Some(p)=&status.pending {ui.label(RichText::new(tr_dynamic(format!("Waiting for purchase confirmation: {p}"))).size(10.0).color(WARN));}
-            if !status.last.is_empty() {ui.label(RichText::new(tr_dynamic(status.last.clone())).size(10.0).color(MUTED));}
-            if let Some(error)=&status.error {ui.label(RichText::new(tr_dynamic(error.to_string())).size(10.0).color(WARN));}
+            if let Some(p)=&status.pending {ui.label(RichText::new(tr_dynamic(format!("Waiting for purchase confirmation: {p}"))).size(crate::app::typography::CAPTION).color(WARN));}
+            if !status.last.is_empty() {ui.label(RichText::new(tr_dynamic(status.last.clone())).size(crate::app::typography::CAPTION).color(MUTED));}
+            if let Some(error)=&status.error {ui.label(RichText::new(tr_dynamic(error.to_string())).size(crate::app::typography::CAPTION).color(WARN));}
         }
         if !app.runtimes[index].automation.market_notice.is_empty() {
-            ui.label(RichText::new(tr_dynamic(app.runtimes[index].automation.market_notice.clone())).size(10.0).color(WARN));
+            ui.label(RichText::new(tr_dynamic(app.runtimes[index].automation.market_notice.clone())).size(crate::app::typography::CAPTION).color(WARN));
         }
-        ui.label(RichText::new(tr("An enabled Any item rule may buy items even when a matching Specific item rule is off.")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("An enabled Any item rule may buy items even when a matching Specific item rule is off.")).size(crate::app::typography::CAPTION).color(MUTED));
         draw_market_copy_controls(app,ui,index);
         let automation = &mut app.runtimes[index].automation;
         let Some(cfg)=automation.market_draft.as_mut() else {return};
@@ -70,11 +70,11 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                 jump_to_snatch=true;
             }
             ui.label(RichText::new(tr("Save to apply changes"))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         });
         ui.separator();
         ui.horizontal_wrapped(|ui|{
-            ui.label(RichText::new(tr("Balance reserves")).strong().size(11.0).color(TEXT));
+            ui.label(RichText::new(tr("Balance reserves")).strong().size(crate::app::typography::SECONDARY).color(TEXT));
             field(ui,tr("Gold"),&mut cfg.gold_reserve);
             field(ui,tr("Gems"),&mut cfg.gem_reserve);
         });
@@ -92,7 +92,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                 field(ui,tr("Units / session"),&mut cfg.max_quantity_session);
             });
             ui.label(RichText::new(tr("Purchases awaiting confirmation still count toward your spending limits. Daily limits are kept after restarting the app."))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         });
         ui.add_space(7.0);
         ui.horizontal_wrapped(|ui|{
@@ -103,7 +103,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
         });
         if cfg.rules.is_empty() {
             ui.label(RichText::new(tr("No buying rules. Add an item or Pokémon price ceiling, then save."))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         }
         let mut remove=None;
         for (i,rule) in cfg.rules.iter_mut().enumerate() {
@@ -120,7 +120,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                     ui.label(RichText::new(format!("{}{} · {} {}/{} · {}",
                         kind_label(&rule.kind),item,tr("max"),rule.buy_max,tr("unit"),
                         if rule.currency=="orb"{tr("Gems")}else{tr("Gold")}))
-                        .size(11.0).strong().color(if rule.enabled{TEXT}else{MUTED}));
+                        .size(crate::app::typography::SECONDARY).strong().color(if rule.enabled{TEXT}else{MUTED}));
                     if ui.small_button(tr("Remove"))
                         .on_hover_text(tr("Remove from the editor; save to apply")).clicked(){
                         remove=Some(i);
@@ -161,12 +161,12 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                             );
                             if item_catalog.as_deref().is_some_and(|c| c.is_market_bound(rule.item_id)) {
                                 ui.label(RichText::new(tr("Note: Stone items become bound to the account on market purchase and cannot be resold."))
-                                    .size(10.0).color(WARN));
+                                    .size(crate::app::typography::CAPTION).color(WARN));
                             }
                         }
                         if rule.kind.starts_with("pokemon_") {
                             ui.label(RichText::new(tr("Pokémon potency (0 = any, 1–5)"))
-                                .size(10.0).color(MUTED));
+                                .size(crate::app::typography::CAPTION).color(MUTED));
                             ui.horizontal_wrapped(|ui|{
                                 ui.label(tr("Minimum"));
                                 ui.add(egui::DragValue::new(&mut rule.min_potency).range(0..=5));
@@ -184,11 +184,11 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                         } else {
                             ui.horizontal_wrapped(|ui|{
                                 ui.label(RichText::new(tr("Minimum listing units (0 = any)"))
-                                    .size(10.0).color(MUTED));
+                                    .size(crate::app::typography::CAPTION).color(MUTED));
                                 ui.add(egui::DragValue::new(&mut rule.min_listing_quantity)
                                     .range(0..=1_000_000_000));
                                 ui.label(RichText::new(tr("Maximum units per purchase (0 = all affordable)"))
-                                    .size(10.0).color(MUTED));
+                                    .size(crate::app::typography::CAPTION).color(MUTED));
                                 ui.add(egui::DragValue::new(&mut rule.max_units_per_buy)
                                     .range(0..=1_000_000_000));
                             });
@@ -224,10 +224,10 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
             .show(ui,|ui|{
             ui.label(RichText::new(
                 "Snatch watches up to 40 offers and attempts to buy them immediately when they unlock. It checks shortly before release and retries rapidly during the four-second buying window. Your price and spending limits always apply. Enable automatic buying to use Snatch."
-            ).size(10.0).color(MUTED));
+            ).size(crate::app::typography::CAPTION).color(MUTED));
             ui.label(RichText::new(
                 tr("Enter the offer ID and the highest price you will pay per unit. Before buying, Snatch checks the seller, quantity, currency, price and unlock time. It will not buy an offer it cannot verify.")
-            ).size(10.0).color(DIM));
+            ).size(crate::app::typography::CAPTION).color(DIM));
             {
                 let t=&mut automation.market_snatch_draft;
                 ui.horizontal_wrapped(|ui|{
@@ -255,7 +255,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                     );
                     if item_catalog.as_deref().is_some_and(|c| c.is_market_bound(t.item_id)) {
                         ui.label(RichText::new(tr("Note: Stone items become bound to the account on market purchase and cannot be resold."))
-                            .size(10.0).color(WARN));
+                            .size(crate::app::typography::CAPTION).color(WARN));
                     }
                 }
                 if ui.add_enabled(cfg.snatch_targets.len()<40,
@@ -290,7 +290,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                             },
                             if t.currency=="orb"{tr("Gems")}else{tr("Gold")},
                             tr("max"),t.max_price,tr("unit")
-                        )).size(11.0).strong().color(TEXT));
+                        )).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                         if ui.small_button(tr("Remove from Snatch")).clicked(){remove=Some(i);}
                     });
                     if let Some(s)=seen {
@@ -298,10 +298,10 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                             "{} · {} {} · {} {}",
                             tr_dynamic(s.phase.clone()),s.attempts,tr("attempts"),
                             s.quantity,tr("units available")
-                        )).size(10.0).color(if s.phase.contains("burst"){GOOD}else{MUTED}));
+                        )).size(crate::app::typography::CAPTION).color(if s.phase.contains("burst"){GOOD}else{MUTED}));
                     } else {
                         ui.label(RichText::new(tr("Saved · waiting for the account to connect and the offer to appear"))
-                            .size(10.0).color(DIM));
+                            .size(crate::app::typography::CAPTION).color(DIM));
                     }
                 });
             }
@@ -312,7 +312,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
             }
             if let Some(status)=live_status.as_ref() {
                 ui.label(RichText::new(tr_dynamic(format!("Snatch buy attempts: {}",status.snatch_sent)))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
                 let automatic=status.snatches.iter().filter(|s|!s.manual)
                     .take(20).collect::<Vec<_>>();
                 let discovery=status.held_offers.iter().filter(|row|
@@ -320,10 +320,10 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                     .take(30).collect::<Vec<_>>();
                 if !discovery.is_empty() {
                     ui.label(RichText::new(tr("Offers waiting to become available"))
-                        .strong().size(11.0).color(TEXT));
+                        .strong().size(crate::app::typography::SECONDARY).color(TEXT));
                     ui.label(RichText::new(
                         tr("Choose an offer to add it to Snatch at its current unit price. No purchase happens until automatic buying is enabled.")
-                    ).size(10.0).color(DIM));
+                    ).size(crate::app::typography::CAPTION).color(DIM));
                     let mut arm_from_scan=None;
                     for row in discovery {
                         ui.horizontal_wrapped(|ui|{
@@ -333,7 +333,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                                     item_name(item_catalog.as_deref(),row.item_id)
                                 } else {tr(&row.kind).to_owned()},row.price,tr(&row.currency),
                                 tr("unit"),row.quantity,tr_dynamic(row.phase.clone())
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                             if ui.add_enabled(cfg.snatch_targets.len()<40,
                                 egui::Button::new(tr("Snatch"))).clicked() {
                                 let mut target=crate::native_market::SnatchTarget {
@@ -356,13 +356,13 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                 }
                 if !automatic.is_empty() {
                     ui.label(RichText::new(tr("Rule-triggered held listings")).strong()
-                        .size(11.0).color(TEXT));
+                        .size(crate::app::typography::SECONDARY).color(TEXT));
                     for row in automatic {
                         ui.label(RichText::new(format!(
                             "#{} · {} {} · {} · {} {}",
                             row.id,row.price,tr(&row.currency),tr_dynamic(row.phase.clone()),
                             row.attempts,tr("attempts")
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                     }
                 }
             }
@@ -373,7 +373,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
         ui.collapsing(tr("Import existing Moth Watch rules"),|ui|{
             ui.label(RichText::new(
                 "To import old Moth Watch rules, open Firefox developer tools and copy the result of localStorage.getItem('moth-pokeidle-market-bot-config-v1'). Paste it below. Imported rules stay disabled until you review and save them."
-            ).size(10.0).color(DIM));
+            ).size(crate::app::typography::CAPTION).color(DIM));
             ui.add(egui::TextEdit::multiline(&mut automation.market_import)
                 .hint_text(tr("Paste Moth Watch JSON settings…"))
                 .desired_rows(3).desired_width(f32::INFINITY));
@@ -400,7 +400,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                     Err(error)=>automation.market_notice=error,
                 }
             }
-            ui.label(RichText::new(tr("Changes take effect only after Save.")).size(10.0).color(DIM));
+            ui.label(RichText::new(tr("Changes take effect only after Save.")).size(crate::app::typography::CAPTION).color(DIM));
         });
     });
     if retry_item_catalog {
@@ -427,10 +427,10 @@ fn draw_market_copy_controls(app: &mut ControllerApp, ui: &mut egui::Ui, source:
     ui.collapsing(tr("Copy buying settings to other accounts"), |ui| {
         ui.label(RichText::new(
             tr("Copy rules, price ceilings, reserves and spending limits. Existing buying settings on the selected accounts are replaced; their Snatch queues stay intact.")
-        ).size(10.0).color(MUTED));
+        ).size(crate::app::typography::CAPTION).color(MUTED));
         ui.label(RichText::new(
             tr("Copies the values currently in this editor, including unsaved changes.")
-        ).size(10.0).color(DIM));
+        ).size(crate::app::typography::CAPTION).color(DIM));
         ui.horizontal_wrapped(|ui| {
             for dest in 0..app.runtimes.len() {
                 if dest == source { continue; }
@@ -447,7 +447,7 @@ fn draw_market_copy_controls(app: &mut ControllerApp, ui: &mut egui::Ui, source:
             tr("Also copy buying activation (may immediately start purchases)"));
         ui.label(RichText::new(
             tr("Default: buying remains OFF on destination accounts. Only select the option above to copy the source's enabled/paused state.")
-        ).size(10.0).color(DIM));
+        ).size(crate::app::typography::CAPTION).color(DIM));
         let selected=(0..app.runtimes.len()).any(|dest|
             dest!=source && app.workspace.market_copy_targets[dest]);
         if ui.add_enabled(selected,egui::Button::new(
@@ -545,11 +545,11 @@ fn draw_item_picker(
             let Some(catalog)=catalog else {
                 if let Some(error)=catalog_error {
                     ui.label(RichText::new(format!("{}: {error}",tr("Item catalog unavailable")))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                     if ui.small_button(tr("Retry item catalog")).clicked(){*retry=true;}
                 } else {
                     ui.label(RichText::new(tr("Loading PokéIdle item catalog…"))
-                        .size(10.0).color(DIM));
+                        .size(crate::app::typography::CAPTION).color(DIM));
                 }
                 return;
             };
@@ -558,7 +558,7 @@ fn draw_item_picker(
                 .desired_width(f32::INFINITY));
             let matches=matching_items(catalog,search,80);
             if matches.is_empty() {
-                ui.label(RichText::new(tr("No matching items")).size(10.0).color(DIM));
+                ui.label(RichText::new(tr("No matching items")).size(crate::app::typography::CAPTION).color(DIM));
                 return;
             }
             egui::ScrollArea::vertical().max_height(190.0).show(ui,|ui|{
@@ -572,17 +572,17 @@ fn draw_item_picker(
             });
             if matches.len()==80 {
                 ui.label(RichText::new(tr("Showing the first 80 matches. Type more to narrow the catalog."))
-                    .size(9.0).color(DIM));
+                    .size(crate::app::typography::MICRO).color(DIM));
             }
             if *selected>0 && !catalog.items.contains_key(selected) {
                 ui.label(RichText::new(tr("The saved item is not present in the current PokéIdle catalog. Choose a replacement before saving."))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
         });
 }
 
 fn field(ui:&mut egui::Ui,label:&str,value:&mut u64){
-    ui.label(RichText::new(label).size(10.0).color(MUTED));
+    ui.label(RichText::new(label).size(crate::app::typography::CAPTION).color(MUTED));
     ui.add(egui::DragValue::new(value).range(0..=1_000_000_000_000u64).speed(1.0));
 }
 fn kind_label(kind:&str)->&'static str {

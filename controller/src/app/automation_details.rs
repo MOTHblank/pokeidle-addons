@@ -49,7 +49,7 @@ pub(super) fn draw_game_details(
                                 tr("STATE")
                             },
                         )
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .strong()
                         .color(DIM),
                     );
@@ -80,7 +80,7 @@ pub(super) fn draw_game_details(
                         ui.add(
                             egui::Label::new(
                                 RichText::new(compact_text(&health.active_pokemon, 54))
-                                    .size(11.0)
+                                    .size(crate::app::typography::SECONDARY)
                                     .color(MUTED),
                             )
                             .truncate(),
@@ -99,12 +99,12 @@ pub(super) fn draw_game_details(
                     // Stable two-column progress summary: trainer and Pokémon
                     // stats no longer wrap into an ambiguous sequence of labels.
                     ui.columns(2, |columns| {
-                        columns[0].label(RichText::new(tr("TRAINER")).size(9.0).strong().color(DIM));
+                        columns[0].label(RichText::new(tr("TRAINER")).size(crate::app::typography::MICRO).strong().color(DIM));
                         columns[0].add_space(3.0);
                         detail_stat_line(&mut columns[0], "Level", &trainer_level);
                         detail_stat_line(&mut columns[0], "XP", if health.player_xp.is_empty() { "—" } else { &health.player_xp });
 
-                        columns[1].label(RichText::new(tr("POKÉMON")).size(9.0).strong().color(DIM));
+                        columns[1].label(RichText::new(tr("POKÉMON")).size(crate::app::typography::MICRO).strong().color(DIM));
                         columns[1].add_space(3.0);
                         detail_stat_line(&mut columns[1], "Level", if health.pokemon_level.is_empty() { "—" } else { &health.pokemon_level });
                         detail_stat_line(&mut columns[1], "XP", if health.pokemon_xp.is_empty() { "—" } else { &health.pokemon_xp });
@@ -125,7 +125,7 @@ pub(super) fn draw_game_details(
                         .unwrap_or_else(|| "—".to_string())
                 };
                 ui.add_space(10.0);
-                ui.label(RichText::new(tr("HUNT ATLAS")).size(10.0).strong().color(DIM));
+                ui.label(RichText::new(tr("HUNT ATLAS")).size(crate::app::typography::CAPTION).strong().color(DIM));
                 egui::Frame::new().fill(PANEL_ALT).corner_radius(10.0)
                     .inner_margin(10.0).show(ui, |ui| {
                         ui.columns(2, |cols| {
@@ -173,7 +173,7 @@ pub(super) fn draw_game_details(
                         }
                         ui.label(RichText::new(if atlas.get("xpMeasured").and_then(|v| v.as_bool()) == Some(true) {
                             tr("Measured XP/h · other rates may be estimated")
-                        } else { tr("Estimated rates · not measured") }).size(9.0).color(DIM));
+                        } else { tr("Estimated rates · not measured") }).size(crate::app::typography::MICRO).color(DIM));
                     });
             }
 
@@ -181,7 +181,7 @@ pub(super) fn draw_game_details(
 
             ui.label(
                 RichText::new(tr("RESOURCES"))
-                    .size(9.0)
+                    .size(crate::app::typography::MICRO)
                     .strong()
                     .color(DIM),
             );
@@ -201,12 +201,12 @@ pub(super) fn draw_game_details(
                     // Group balances and capture statistics independently.
                     // Auto Catch ON/OFF is already shown under Automation.
                     ui.columns(2, |columns| {
-                        columns[0].label(RichText::new(tr("CURRENCY")).size(9.0).strong().color(DIM));
+                        columns[0].label(RichText::new(tr("CURRENCY")).size(crate::app::typography::MICRO).strong().color(DIM));
                         columns[0].add_space(3.0);
                         detail_stat_line(&mut columns[0], "GOLD", if bridge_ok { &gold } else { "—" });
                         detail_stat_line(&mut columns[0], "GEMS", if bridge_ok { &orbs } else { "—" });
 
-                        columns[1].label(RichText::new(tr("CAPTURE RESULTS")).size(9.0).strong().color(DIM));
+                        columns[1].label(RichText::new(tr("CAPTURE RESULTS")).size(crate::app::typography::MICRO).strong().color(DIM));
                         columns[1].add_space(3.0);
                         detail_stat_line(&mut columns[1], "BALLS USED", if bridge_ok { &balls_used } else { "—" });
                         detail_stat_line(&mut columns[1], "CAPTURES", if bridge_ok { &captures } else { "—" });
@@ -216,10 +216,10 @@ pub(super) fn draw_game_details(
                     ui.add_space(9.0);
                     ui.separator();
                     ui.add_space(5.0);
-                    ui.label(RichText::new(tr("BALL STOCK")).size(9.0).strong().color(DIM));
+                    ui.label(RichText::new(tr("BALL STOCK")).size(crate::app::typography::MICRO).strong().color(DIM));
                     ui.add_space(5.0);
                     if health.ball_stock.is_empty() {
-                        ui.label(RichText::new(tr("Pokéballs: unavailable")).size(10.0).color(MUTED));
+                        ui.label(RichText::new(tr("Pokéballs: unavailable")).size(crate::app::typography::CAPTION).color(MUTED));
                     } else {
                         ui.horizontal_wrapped(|ui| {
                             for item in &health.ball_stock {
@@ -233,7 +233,7 @@ pub(super) fn draw_game_details(
 
             ui.label(
                 RichText::new(tr("AUTOMATION"))
-                    .size(9.0)
+                    .size(crate::app::typography::MICRO)
                     .strong()
                     .color(DIM),
             );
@@ -244,7 +244,7 @@ pub(super) fn draw_game_details(
             } else {
                 ui.label(RichText::new(tr(
                     "Automation is managed in the controller. Start this account to see its current settings."
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
             }
 
             draw_browser_controls(app, ui, index, width, &account_name, &health);

@@ -141,7 +141,7 @@ fn capture_restock_chip(
                 texture, egui::vec2(RESTOCK_ICON_SIZE, RESTOCK_ICON_SIZE)
             )))
         } else {
-            egui::Button::new(RichText::new(icon).size(15.0))
+            egui::Button::new(RichText::new(icon).size(crate::app::typography::SECTION_TITLE))
         }
         .fill(if active { ACCENT.linear_multiply(0.25) } else { PANEL_ALT })
         .stroke(Stroke::new(if active { 1.5 } else { 1.0 },
@@ -164,13 +164,13 @@ fn capture_restock_threshold(
 ) {
     ui.horizontal_wrapped(|ui|{
         ui.add_sized([77.0,18.0],egui::Label::new(
-            RichText::new(label).strong().size(10.0).color(TEXT)));
-        ui.label(RichText::new(tr("at ≤")).size(10.0).color(DIM));
+            RichText::new(label).strong().size(crate::app::typography::CAPTION).color(TEXT)));
+        ui.label(RichText::new(tr("at ≤")).size(crate::app::typography::CAPTION).color(DIM));
         ui.add_sized([75.0,20.0],egui::DragValue::new(at).range(0..=1_000_000));
-        ui.label(RichText::new(tr("to")).size(10.0).color(DIM));
+        ui.label(RichText::new(tr("to")).size(crate::app::typography::CAPTION).color(DIM));
         ui.add_sized([75.0,20.0],egui::DragValue::new(to).range(0..=1_000_000));
         if let Some(count)=current {
-            ui.label(RichText::new(format!("{count} {}",tr("in bag"))).size(10.0)
+            ui.label(RichText::new(format!("{count} {}",tr("in bag"))).size(crate::app::typography::CAPTION)
                 .color(if count <= *at {WARN} else {DIM}));
         }
     });
@@ -184,7 +184,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
     let runtime = &mut app.runtimes[index];
     let Some(native) = runtime.game.native.as_ref() else {
         ui.label(RichText::new(tr("Start this account to configure restock"))
-            .size(10.0).color(WARN));
+            .size(crate::app::typography::CAPTION).color(WARN));
         return;
     };
     let current = native.capture_settings();
@@ -199,12 +199,12 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
         .inner_margin(egui::Margin::same(10)).show(ui,|ui|{
         ui.horizontal_wrapped(|ui|{
             ui.checkbox(&mut cfg.restock_enabled,tr("Automatic restock"));
-            ui.label(RichText::new(tr(&restock_status.phase)).size(10.0)
+            ui.label(RichText::new(tr(&restock_status.phase)).size(crate::app::typography::CAPTION)
                 .color(if restock_status.pending {WARN} else {DIM}));
             ui.label(RichText::new(format!(
                 "{} ordered · {} confirmed",
                 restock_status.ordered,restock_status.confirmed
-            )).size(10.0).color(DIM));
+            )).size(crate::app::typography::CAPTION).color(DIM));
         });
         let game_catalog=native.hunt_snapshot();
         let catalog=app.inventory_catalog.as_deref();
@@ -232,7 +232,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
         ui.columns(columns, |cols| {
         let potion_col = if columns == 3 { 1 } else { 0 };
         let revive_col = if columns == 3 { 2 } else { 0 };
-        cols[0].label(RichText::new(tr("Balls")).strong().size(11.0).color(TEXT));
+        cols[0].label(RichText::new(tr("Balls")).strong().size(crate::app::typography::SECONDARY).color(TEXT));
         cols[0].horizontal_wrapped(|ui|{
             capture_restock_chip(ui,&mut app.visuals,SpriteKind::Ball,
                 "ball", &mut cfg.ball_id,0,"Off","—",None,None,None);
@@ -251,7 +251,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
             }
         });
         if columns == 1 { cols[0].add_space(8.0); }
-        cols[potion_col].label(RichText::new(tr("Potions")).strong().size(11.0).color(TEXT));
+        cols[potion_col].label(RichText::new(tr("Potions")).strong().size(crate::app::typography::SECONDARY).color(TEXT));
         // Match Auto Catch+: Small, Ultimate and Golden Potion. Preserve
         // any existing selection even if the downloaded catalog is old.
         let mut potion_choices=vec![
@@ -291,7 +291,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
             }
         });
         if columns == 1 { cols[0].add_space(8.0); }
-        cols[revive_col].label(RichText::new(tr("Revives")).strong().size(11.0).color(TEXT));
+        cols[revive_col].label(RichText::new(tr("Revives")).strong().size(crate::app::typography::SECONDARY).color(TEXT));
         let mut revive_choices=vec![
             (205_u64,String::from("Revive")),
             (206_u64,String::from("Max Revive"))
@@ -324,15 +324,15 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
         if cfg.restock_enabled && cfg.potion_id>0 {
             ui.label(RichText::new(tr(
                 "Game Auto-Potion uses the potion selected here while restock is on. Its on/off switch and HP threshold stay unchanged."
-            )).size(10.0).color(DIM));
+            )).size(crate::app::typography::CAPTION).color(DIM));
         }
         if cfg.restock_enabled && cfg.revive_id>0 {
             ui.label(RichText::new(tr(
                 "Game Auto-Revive uses the revive selected here while restock is on. Its on/off switch stays unchanged."
-            )).size(10.0).color(DIM));
+            )).size(crate::app::typography::CAPTION).color(DIM));
         }
         ui.add_space(10.0);
-        ui.label(RichText::new(tr("Restock at ≤ / Fill to")).size(10.0).color(DIM));
+        ui.label(RichText::new(tr("Restock at ≤ / Fill to")).size(crate::app::typography::CAPTION).color(DIM));
         capture_restock_threshold(ui,tr("Balls"),&mut cfg.ball_at,&mut cfg.ball_to,
             selected_stock("ball",cfg.ball_id));
         capture_restock_threshold(ui,tr("Potions"),&mut cfg.potion_at,&mut cfg.potion_to,
@@ -340,11 +340,11 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
         capture_restock_threshold(ui,tr("Revives"),&mut cfg.revive_at,&mut cfg.revive_to,
             selected_stock("item",cfg.revive_id));
         ui.horizontal(|ui|{
-            ui.label(RichText::new(tr("Gold reserve")).size(10.0).color(MUTED));
+            ui.label(RichText::new(tr("Gold reserve")).size(crate::app::typography::CAPTION).color(MUTED));
             ui.add(egui::DragValue::new(&mut cfg.gold_reserve).range(0..=u64::MAX));
         });
         if let Some(error)=restock_status.last_error.as_deref() {
-            ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+            ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
         }
     });
     }
@@ -356,19 +356,19 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
         ui.ctx().request_repaint();
     }
     if let Some(error) = runtime.capture.restock_save_error.as_deref() {
-        ui.label(RichText::new(error).size(10.0).color(WARN));
+        ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN));
     }
     if runtime.capture.restock_dirty && runtime.capture.restock_retries.blocked {
         ui.label(RichText::new(tr(
             "Restock selection not saved. Change a setting to try again."
-        )).size(10.0).color(WARN));
+        )).size(crate::app::typography::CAPTION).color(WARN));
     }
     if runtime.capture.capture_save_busy {
         ui.label(RichText::new(if runtime.capture.restock_dirty {
             tr("Restock changes queued; saving previous selection...")
         } else {
             tr("Saving encrypted preferences...")
-        }).size(10.0).color(if runtime.capture.restock_dirty { WARN } else { DIM }));
+        }).size(crate::app::typography::CAPTION).color(if runtime.capture.restock_dirty { WARN } else { DIM }));
     }
     // The save queue is dispatched by refresh_processes, never from the
     // rendered picker. It continues after navigation or closing this panel.

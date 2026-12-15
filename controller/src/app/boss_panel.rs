@@ -350,17 +350,17 @@ fn draw_boss_selector(
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&entry.name).strong().size(12.0).color(TEXT));
+                    ui.label(RichText::new(&entry.name).strong().size(crate::app::typography::CONTROL).color(TEXT));
                     ui.label(
                         RichText::new(format!(
                             "{} · Lv {}",
                             boss_type_label(entry), fight_level,
                         ))
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .color(MUTED),
                     );
                     if let Some(reward) = boss_reward_label(entry, now) {
-                        ui.label(RichText::new(reward).size(9.0).color(ACCENT));
+                        ui.label(RichText::new(reward).size(crate::app::typography::MICRO).color(ACCENT));
                     }
                     if view.rmt_prices_ready {
                         if let Some(val) = entry
@@ -373,7 +373,7 @@ fn draw_boss_selector(
                                     format_gems(val.expected_gems),tr("Gems"),
                                     tr("try"),
                                 ))
-                                .size(9.0)
+                                .size(crate::app::typography::MICRO)
                                 .color(GOOD),
                             );
                         }
@@ -383,14 +383,14 @@ fn draw_boss_selector(
                     ui.vertical(|ui| {
                         ui.label(
                             RichText::new(format!("{} {}", attempts, tr("entries")))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .strong()
                                 .color(TEXT),
                         );
                         if let Some(availability) = availability {
                             ui.label(
                                 RichText::new(availability)
-                                    .size(9.0)
+                                    .size(crate::app::typography::MICRO)
                                     .strong()
                                     .color(availability_color),
                             );
@@ -408,6 +408,58 @@ fn draw_boss_selector(
     clicked
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum BossSort {
+    #[default]
+    Region,
+    Value,
+    Attempts,
+    Damage,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct BossFilters {
+    query: String,
+    region: String,
+    reward: String,
+    eligible: bool,
+    sort: BossSort,
+}
+
+fn boss_attempts(entry: &BossEntry, hunt: &HuntView) -> u64 {
+    hunt.items.get(&entry.token_id).copied().unwrap_or(0) / entry.tokens_per_entry.max(1)
+}
+
+fn filtered_bosses<'a>(
+    view: &'a BossView,
+    hunt: &HuntView,
+    optimistic_request: Option<&str>,
+    now: u64,
+    filters: &BossFilters,
+) -> Vec<&'a BossEntry> {
+    let query = filters.query.trim().to_lowercase();
+    let mut entries: Vec<_> = view.catalog.iter().filter(|entry| {
+        let active = view.arena.as_deref() == Some(entry.key.as_str()) ||
+            (view.auto && view.auto_key.as_deref() == Some(entry.key.as_str())) ||
+            view.request_key.as_deref() == Some(entry.key.as_str()) ||
+            optimistic_request == Some(entry.key.as_str());
+        active || ((query.is_empty() || entry.name.to_lowercase().contains(&query) || entry.key.to_lowercase().contains(&query))
+            && (filters.region.is_empty() || entry.region.as_deref() == Some(filters.region.as_str()))
+            && (filters.reward.is_empty() || entry.reward_at(now) == Some(filters.reward.as_str()))
+            && (!filters.eligible || (hunt.trainer_level.is_some_and(|level| level >= entry.min_level) && boss_attempts(entry, hunt) > 0)))
+    }).collect();
+    let value = |entry: &BossEntry| entry.expected_value_at(now, &view.rmt_gem_prices)
+        .filter(|v| v.priced_drops > 0).map(|v| v.expected_gems).unwrap_or(-1.0);
+    match filters.sort {
+        BossSort::Region => {},
+        BossSort::Value => entries.sort_by(|a, b| value(b).total_cmp(&value(a))),
+        BossSort::Attempts => entries.sort_by_key(|entry| std::cmp::Reverse(boss_attempts(entry, hunt))),
+        BossSort::Damage => entries.sort_by(|a, b| b.damage_multiplier(hunt).unwrap_or(-1.0)
+            .total_cmp(&a.damage_multiplier(hunt).unwrap_or(-1.0))),
+    }
+    entries
+}
+
 fn draw_boss_catalog(
     ui: &mut egui::Ui,
     view: &BossView,
@@ -416,23 +468,58 @@ fn draw_boss_catalog(
     optimistic_request: Option<&str>,
     selected: &mut String,
     now: u64,
+    filters: &mut BossFilters,
 ) {
+    ui.add(egui::TextEdit::singleline(&mut filters.query).hint_text(tr("Search bosses")));
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_id_salt("boss-region-filter")
+            .selected_text(if filters.region.is_empty() { tr("All regions").to_owned() } else { boss_region_name(&filters.region) })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut filters.region, String::new(), tr("All regions"));
+                let regions = view.catalog.iter().filter_map(|entry| entry.region.as_deref())
+                    .collect::<std::collections::BTreeSet<_>>();
+                for region in regions {
+                    ui.selectable_value(&mut filters.region, region.to_owned(), boss_region_name(region));
+                }
+            });
+        let rewards = [("", "All rewards"), ("tm", "Z-Move + AoE TM"), ("mega", "Mega + Shiny Mega"), ("tickets", "Mystic + Safari")];
+        egui::ComboBox::from_id_salt("boss-reward-filter")
+            .selected_text(tr(rewards.iter().find(|(key, _)| *key == filters.reward.as_str()).map(|(_, label)| *label).unwrap_or("All rewards")))
+            .show_ui(ui, |ui| {
+                for (key, label) in rewards {
+                    ui.selectable_value(&mut filters.reward, key.to_owned(), tr(label));
+                }
+            });
+        let sorts = [(BossSort::Region, "Region"), (BossSort::Value, "Estimated value"), (BossSort::Attempts, "Available entries"), (BossSort::Damage, "Boss damage")];
+        egui::ComboBox::from_id_salt("boss-sort")
+            .selected_text(tr(sorts.iter().find(|(kind, _)| *kind == filters.sort).map(|(_, label)| *label).unwrap_or("Region")))
+            .show_ui(ui, |ui| {
+                for (kind, label) in sorts { ui.selectable_value(&mut filters.sort, kind, tr(label)); }
+            });
+        ui.checkbox(&mut filters.eligible, tr("Eligible bosses only"));
+        if ui.button(tr("Reset filters")).clicked() { *filters = BossFilters::default(); }
+    });
+    let entries = filtered_bosses(view, hunt, optimistic_request, now, filters);
+    if entries.is_empty() {
+        selected.clear();
+        ui.label(tr("No bosses match these filters"));
+        return;
+    }
+    if !entries.iter().any(|entry| entry.key == *selected) {
+        *selected = entries[0].key.clone();
+    }
     let mut last_region = None::<String>;
-    for entry in &view.catalog {
-        if entry.region != last_region {
-            if last_region.is_some() {
-                ui.add_space(7.0);
-            }
+    for entry in entries {
+        if filters.sort == BossSort::Region && entry.region != last_region {
+            if last_region.is_some() { ui.add_space(7.0); }
             if let Some(heading) = boss_region_heading(entry) {
-                ui.label(RichText::new(heading).size(10.0).strong().color(ACCENT));
+                ui.label(RichText::new(heading).size(crate::app::typography::CAPTION).strong().color(ACCENT));
                 ui.add_space(4.0);
             }
             last_region = entry.region.clone();
         }
-        if draw_boss_selector(
-            ui, entry, selected.as_str() == entry.key,
-            view, hunt, live, optimistic_request, now,
-        ) {
+        if draw_boss_selector(ui, entry, selected.as_str() == entry.key,
+            view, hunt, live, optimistic_request, now) {
             *selected = entry.key.clone();
         }
     }
@@ -445,7 +532,7 @@ fn draw_boss_weaknesses(
 ) {
     if types.is_empty() { return; }
     let Some(reference) = reference else {
-        ui.label(RichText::new(tr("Loading Pokémon data...")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("Loading Pokémon data...")).size(crate::app::typography::CAPTION).color(MUTED));
         return;
     };
     let weaknesses = TYPE_ORDER.iter().filter_map(|kind| {
@@ -453,9 +540,9 @@ fn draw_boss_weaknesses(
         (multiplier > 1.0 + f64::EPSILON).then_some((*kind, multiplier))
     }).collect::<Vec<_>>();
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr("Weak to")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("Weak to")).size(crate::app::typography::CAPTION).color(MUTED));
         if weaknesses.is_empty() {
-            ui.label(RichText::new(tr("No type weakness")).size(10.0).color(DIM));
+            ui.label(RichText::new(tr("No type weakness")).size(crate::app::typography::CAPTION).color(DIM));
         } else {
             for (kind, multiplier) in weaknesses {
                 resource_chip(ui, &format!(
@@ -498,13 +585,13 @@ fn draw_boss_details(
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new(&entry.name).size(14.0).strong().color(TEXT));
+            ui.label(RichText::new(&entry.name).size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
             ui.horizontal_wrapped(|ui| {
                 for kind in &entry.types {
-                    ui.label(RichText::new(atlas_type_name(kind)).size(10.0).color(ACCENT));
+                    ui.label(RichText::new(atlas_type_name(kind)).size(crate::app::typography::CAPTION).color(ACCENT));
                 }
                 if entry.types.is_empty() {
-                    ui.label(RichText::new(tr("Type data unavailable")).size(10.0).color(DIM));
+                    ui.label(RichText::new(tr("Type data unavailable")).size(crate::app::typography::CAPTION).color(DIM));
                 }
             });
             ui.add_space(6.0);
@@ -546,13 +633,63 @@ fn draw_boss_details(
             });
             ui.add_space(5.0);
             draw_boss_weaknesses(ui, reference, &entry.types);
+            if let Some(stats) = view.statistics.get(&entry.key) {
+                egui::CollapsingHeader::new(tr("Boss statistics"))
+                    .id_salt(("boss-stats", &entry.key))
+                    .show(ui, |ui| {
+                        ui.label(tr("Recorded totals since tracking began (older losses unavailable)"));
+                        let encounters = stats.victories.saturating_add(stats.defeats);
+                        ui.horizontal_wrapped(|ui| {
+                            resource_chip(ui, &format!("{}: {}", tr("Victories"), stats.victories));
+                            resource_chip(ui, &format!("{}: {}", tr("Defeats"), stats.defeats));
+                            if encounters > 0 {
+                                resource_chip(ui, &format!("{}: {:.1}%", tr("Win rate"),
+                                    stats.victories as f64 * 100.0 / encounters as f64));
+                            }
+                        });
+                        let current_price = |id: u64| view.rmt_gem_prices.get(&id)
+                            .and_then(|p| p.avg_gems).filter(|v| v.is_finite() && *v > 0.0);
+                        let gross: f64 = stats.quantities.iter().filter_map(|(&id, &qty)|
+                            current_price(id).map(|p| p * qty as f64)).sum();
+                        if view.rmt_prices_ready {
+                            ui.label(format!("{}: ~{} {}", tr("Recorded loot value (priced items only)"), format_gems(gross), tr("Gems")));
+                            if let Some(token_price) = current_price(entry.token_id) {
+                                let cost = token_price * entry.tokens_per_entry as f64 * encounters as f64;
+                                ui.label(format!("{}: {:+.2} {}", tr("Estimated net of recorded entry tokens"), gross - cost, tr("Gems")));
+                            }
+                            let mut actual = 0.0;
+                            let mut expected = 0.0;
+                            let mut comparable = 0u64;
+                            for battle in view.log.iter().filter(|battle| battle.key == entry.key) {
+                                if let Some(value) = entry.expected_value_at(battle.at, &view.rmt_gem_prices)
+                                    .filter(|value| value.priced_drops > 0) {
+                                    let observed: f64 = battle.drops.iter().filter_map(|drop|
+                                        current_price(drop.item_id).map(|price| price * drop.quantity as f64)).sum();
+                                    actual += observed;
+                                    expected += value.expected_gems;
+                                    comparable += 1;
+                                }
+                            }
+                            if comparable > 0 {
+                                ui.label(format!("{} ({}): {} / {} {}", tr("Retained wins: actual / expected"),
+                                    comparable, format_gems(actual), format_gems(expected), tr("Gems")));
+                            }
+                        }
+                        for (&id, &qty) in &stats.quantities {
+                            let observed = stats.drop_encounters.get(&id).copied().unwrap_or(0);
+                            let rate = if stats.victories > 0 { observed as f64 * 100.0 / stats.victories as f64 } else { 0.0 };
+                            ui.label(format!("{} ×{} · {}: {:.1}%",
+                                crate::native_items::display_name(item_catalog, id), qty, tr("Observed drop rate"), rate));
+                        }
+                    });
+            }
             if !todays_drops.is_empty() {
                 ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(tr("Today's drops")).size(10.0).strong().color(TEXT));
+                    ui.label(RichText::new(tr("Today's drops")).size(crate::app::typography::CAPTION).strong().color(TEXT));
                     ui.label(
                         RichText::new(format!("({})", tr("7d RMT gems avg")))
-                            .size(9.0)
+                            .size(crate::app::typography::MICRO)
                             .color(DIM),
                     );
                 });
@@ -587,9 +724,9 @@ fn draw_boss_details(
                         tr("No gem sales (7d)").to_owned()
                     };
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(item_name).size(10.0).color(TEXT));
-                        ui.label(RichText::new(rate).size(10.0).color(MUTED));
-                        ui.label(RichText::new(price_text).size(10.0).color(GOOD));
+                        ui.label(RichText::new(item_name).size(crate::app::typography::CAPTION).color(TEXT));
+                        ui.label(RichText::new(rate).size(crate::app::typography::CAPTION).color(MUTED));
+                        ui.label(RichText::new(price_text).size(crate::app::typography::CAPTION).color(GOOD));
                     });
                 }
             }
@@ -612,7 +749,7 @@ fn draw_boss_details(
                 ui.add_space(7.0);
                 ui.label(
                     RichText::new(tr("Restock is off for this account."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(MUTED),
                 );
             }
@@ -643,7 +780,7 @@ fn draw_boss_details(
                     };
                     ui.label(
                         RichText::new(progress)
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .strong()
                             .color(WARN),
                     );
@@ -676,7 +813,7 @@ fn draw_boss_details(
                     };
                     ui.label(
                         RichText::new(progress)
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .strong()
                             .color(WARN),
                     );
@@ -724,7 +861,7 @@ fn draw_boss_status_card(
             ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(tr("Boss status"))
-                        .size(13.0)
+                        .size(crate::app::typography::BODY)
                         .strong()
                         .color(TEXT),
                 );
@@ -756,10 +893,10 @@ fn draw_boss_status_card(
                 }
             }
             if let Some(warning) = view.warning.as_deref() {
-                ui.label(RichText::new(tr(warning)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(warning)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Some(warning) = hunt.navigation_warning.as_deref() {
-                ui.label(RichText::new(tr(warning)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(warning)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Some(error) = app.workspace.boss_action_error[index].clone() {
                 ui.add_space(5.0);
@@ -770,7 +907,7 @@ fn draw_boss_status_card(
                     .inner_margin(egui::Margin::symmetric(9, 6))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(error).size(10.0).color(BAD));
+                            ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(BAD));
                             if ui.small_button(tr("Dismiss")).clicked() {
                                 app.workspace.boss_action_error[index] = None;
                             }
@@ -816,7 +953,7 @@ fn draw_boss_status_card(
                             .fill(WARN.linear_multiply(0.14))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.7))));
                         ui.label(RichText::new(tr("Waiting for server confirmation…"))
-                            .size(10.0).color(WARN));
+                            .size(crate::app::typography::CAPTION).color(WARN));
                     } else if can_stop && ui.button(stop_label)
                         .on_hover_text(if pending_entry {
                             tr("Cancel the pending boss request")
@@ -838,7 +975,7 @@ fn draw_boss_status_card(
                             .fill(WARN.linear_multiply(0.14))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.7))));
                         ui.label(RichText::new(tr("Returning to the saved hunt…"))
-                            .size(10.0).color(WARN));
+                            .size(crate::app::typography::CAPTION).color(WARN));
                     } else if can_leave && ui.add(
                         egui::Button::new(RichText::new(leave_label).color(WARN))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.5))),
@@ -860,7 +997,7 @@ fn draw_boss_status_card(
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("Leaving an active boss encounter may forfeit its entry. Confirm?"))
-                                .size(11.0)
+                                .size(crate::app::typography::SECONDARY)
                                 .color(WARN),
                         );
                         ui.horizontal_wrapped(|ui| {
@@ -901,7 +1038,7 @@ fn draw_boss_history_card(
             ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new(tr("Boss history"))
-                    .size(13.0)
+                    .size(crate::app::typography::BODY)
                     .strong()
                     .color(TEXT),
             );
@@ -912,7 +1049,7 @@ fn draw_boss_history_card(
                 );
             });
             if let Some(error) = view.storage_warning.as_deref() {
-                ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Ok(status) = view.write_status.lock() {
                 if let Some(error) = status.warning.as_deref() {
@@ -922,7 +1059,7 @@ fn draw_boss_history_card(
                             tr("Boss loot could not be saved; retrying"),
                             error,
                         ))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(WARN),
                     );
                 }
@@ -938,13 +1075,13 @@ fn draw_boss_history_card(
             if view.log.is_empty() {
                 ui.label(
                     RichText::new(tr("No boss victories recorded yet."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             } else if totals.is_empty() {
                 ui.label(
                     RichText::new(tr("No loot was recorded in these victories."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             } else {
@@ -990,7 +1127,7 @@ fn draw_boss_history_card(
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new(tr("Filter history"))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .color(MUTED),
                         );
                         let selected_name = boss_names
@@ -1049,7 +1186,7 @@ fn draw_boss_history_card(
                                 "{} {} / {}",
                                 tr("Page"), *page + 1, page_count,
                             ))
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .color(DIM),
                         );
                     });
@@ -1060,7 +1197,7 @@ fn draw_boss_history_card(
                 if filtered.is_empty() {
                     ui.label(
                         RichText::new(tr("No victories match this boss."))
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .color(DIM),
                     );
                 }
@@ -1082,18 +1219,18 @@ fn draw_boss_history_card(
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new(compact_text(&result.boss, name_limit))
-                                .size(11.0)
+                                .size(crate::app::typography::SECONDARY)
                                 .strong()
                                 .color(TEXT),
                         ).on_hover_text(&result.boss);
                         ui.label(
                             RichText::new(loot_age(now, result.at))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .color(DIM),
                         );
                     });
                     ui.add(
-                        egui::Label::new(RichText::new(drops).size(10.0).color(MUTED))
+                        egui::Label::new(RichText::new(drops).size(crate::app::typography::CAPTION).color(MUTED))
                             .wrap(),
                     );
                     ui.add_space(6.0);
@@ -1103,7 +1240,7 @@ fn draw_boss_history_card(
             if view.log.len() >= 500 {
                 ui.label(
                     RichText::new(tr("Only the latest 500 victories are retained per account."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             }
@@ -1181,14 +1318,14 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new(tr("Boss Farm"))
-                    .size(15.0)
+                    .size(crate::app::typography::SECTION_TITLE)
                     .strong()
                     .color(TEXT),
             );
             if !live {
                 ui.label(
                     RichText::new(tr("Game disconnected. Boss controls will become available after reconnection."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(WARN),
                 );
             }
@@ -1256,7 +1393,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("Waiting for the server's playable boss catalog."))
-                                .size(10.0).color(MUTED),
+                                .size(crate::app::typography::CAPTION).color(MUTED),
                         );
                     });
             } else if view.catalog.is_empty() {
@@ -1268,12 +1405,13 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("No playable boss arenas are currently advertised by the server."))
-                                .size(10.0).color(MUTED),
+                                .size(crate::app::typography::CAPTION).color(MUTED),
                         );
                     });
             } else {
                 let reference = app.hunt_reference.clone();
                 let selected = &mut app.workspace.boss_selected[index];
+                let filters = &mut app.workspace.boss_filters[index];
                 if !view.catalog.iter().any(|entry| entry.key == *selected) {
                     let preferred = view.arena.as_deref()
                         .or_else(|| if view.auto { view.auto_key.as_deref() } else { None })
@@ -1297,7 +1435,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                             draw_boss_catalog(
                                 ui, &view, &hunt, live,
                                 pending_start.as_ref().map(|(key, _)| key.as_str()),
-                                selected, now,
+                                selected, now, filters,
                             );
                         });
                         ui.vertical(|ui| {
@@ -1320,7 +1458,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     draw_boss_catalog(
                         ui, &view, &hunt, live,
                         pending_start.as_ref().map(|(key, _)| key.as_str()),
-                        selected, now,
+                        selected, now, filters,
                     );
                     ui.add_space(8.0);
                     if let Some(entry) = view.catalog.iter()
@@ -1414,6 +1552,25 @@ mod tests {
             items: Arc::new([(500, 4)].into()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn catalog_search_and_eligibility_keep_the_active_boss_visible() {
+        let first = boss_entry();
+        let mut second = first.clone();
+        second.key = "other".into();
+        second.name = "Other".into();
+        second.token_id = 999;
+        let mut view = BossView { catalog: vec![first.clone(), second.clone()], ..Default::default() };
+        let hunt = ready_hunt();
+        let mut filters = BossFilters { query: "oThEr".into(), ..Default::default() };
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, second.key);
+        filters.eligible = true;
+        assert!(filtered_bosses(&view, &hunt, None, 0, &filters).is_empty());
+        view.arena = Some(second.key.clone());
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, second.key);
+        filters = BossFilters { sort: BossSort::Attempts, ..Default::default() };
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, first.key);
     }
 
     #[test]

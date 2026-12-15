@@ -20,7 +20,7 @@ pub(super) fn draw_retrospective(
     forecast:Option<&native_atlas::Forecast>
 ){
     ui.label(RichText::new(tr("Historical observation vs current forecast"))
-        .size(13.0).strong().color(TEXT));
+        .size(crate::app::typography::BODY).strong().color(TEXT));
     let Some(slug)=slug else{
         ui.label(tr("No selected hunt; history cannot be grouped."));return
     };
@@ -32,7 +32,7 @@ pub(super) fn draw_retrospective(
     // archived snapshots only when the actual fields really exist.
     let latest_day=rows.iter().map(|d|d.day).max().unwrap_or(0);
     ui.label(RichText::new(tr("The summary uses the CURRENT model. Archived checkpoints below preserve point-in-time predictions when Hunt Atlas was open. Old history without observed durations remains unavailable."))
-        .size(10.0).color(WARN));
+        .size(crate::app::typography::CAPTION).color(WARN));
     egui::ScrollArea::horizontal().id_salt(("atlas-history-x",slug))
         .show(ui,|ui|{
             egui::Grid::new(("atlas-history",slug)).striped(true)
@@ -76,7 +76,7 @@ pub(super) fn draw_retrospective(
             ui.label(tr("No point-in-time forecasts were captured yet. Open Hunt Atlas during an authenticated session to collect checkpoints."));
         }else{
             ui.label(RichText::new(tr("Checkpoints are saved when this panel is open, no more than once per 15 minutes. Same-day observations may cover different hours and are not exact paired combat sessions."))
-                .size(10.0).color(MUTED));
+                .size(crate::app::typography::CAPTION).color(MUTED));
             egui::ScrollArea::vertical().id_salt(("atlas-archived",slug))
                 .max_height(240.0).show(ui,|ui|{
                     egui::Grid::new(("atlas-archived-grid",slug))
@@ -142,12 +142,12 @@ pub(super) fn draw_atlas_models(
         ui.label(RichText::new(tr("Scenario lab"))
             .size(16.0).strong().color(TEXT));
         ui.label(RichText::new(tr("What-if reference · not observed server outcomes"))
-            .size(10.0).color(WARN));
+            .size(crate::app::typography::CAPTION).color(WARN));
     });
     egui::Frame::new().fill(PANEL).corner_radius(9.0)
         .stroke(Stroke::new(1.0,BORDER))
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
-            ui.label(RichText::new(tr("SCENARIO INPUTS")).size(10.0)
+            ui.label(RichText::new(tr("SCENARIO INPUTS")).size(crate::app::typography::CAPTION)
                 .strong().color(DIM));
     ui.horizontal_wrapped(|ui|{
         ui.label(tr("Destination"));
@@ -205,17 +205,17 @@ pub(super) fn draw_atlas_models(
             if let Some(actual)=observed_tier{
                 let number=view.outland_tier_number(actual).unwrap_or(actual);
                 ui.label(RichText::new(tr_dynamic(format!("Game tier: Outland {number}")))
-                    .size(10.0).color(GOOD));
+                    .size(crate::app::typography::CAPTION).color(GOOD));
                 if scenario.tier!=actual && ui.small_button(tr("Preview active tier")).clicked(){
                     scenario.tier=actual;
                 }
             }else{
                 ui.label(RichText::new(tr("Game tier unavailable"))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
             ui.label(RichText::new(
                 tr("Preview only. To change the game tier, use the Outland selector above.")
-            ).size(10.0).color(DIM));
+            ).size(crate::app::typography::CAPTION).color(DIM));
         });
     }
     ui.horizontal_wrapped(|ui|{
@@ -227,7 +227,7 @@ pub(super) fn draw_atlas_models(
             ui.add(egui::Slider::new(fraction,0.0..=1.0).text(tr("Attempt share")));
         }else{
             ui.label(RichText::new(tr("Assumes all eligible corpses are targeted: optimistic ceiling"))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         }
     });
     let live_capture=view.bonuses.live_capture_multiplier.max(1.0);
@@ -236,17 +236,17 @@ pub(super) fn draw_atlas_models(
         if live_capture>1.0 || live_shiny>1.0 {
             ui.label(RichText::new(tr_dynamic(format!(
                 "Live game bonuses · capture ×{live_capture:.3} · shiny ×{live_shiny:.3}"
-            ))).size(10.0).color(GOOD));
+            ))).size(crate::app::typography::CAPTION).color(GOOD));
         } else {
             ui.label(RichText::new(tr("No live Twitch/Kick capture or shiny bonus is active."))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         }
     });
     ui.horizontal_wrapped(|ui|{
         if ui.small_button(if scenario.modifiers_open{tr("Hide modifiers")}else{tr("Hypothetical modifiers")})
             .clicked(){scenario.modifiers_open=!scenario.modifiers_open}
         ui.label(RichText::new(tr("What-if modifiers are separate from live game bonuses."))
-            .size(10.0).color(DIM));
+            .size(crate::app::typography::CAPTION).color(DIM));
     });
     if scenario.modifiers_open {
         egui::Frame::new().fill(PANEL_ALT).corner_radius(7.0)
@@ -291,7 +291,7 @@ pub(super) fn draw_atlas_models(
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("Combat baseline"))
-                    .size(13.0).strong().color(TEXT));
+                    .size(crate::app::typography::BODY).strong().color(TEXT));
                 if let Some(f)=f.as_ref(){
                     ui.colored_label(WARN,if f.calibrated{
                         tr("Calibrated estimate")
@@ -305,9 +305,9 @@ pub(super) fn draw_atlas_models(
                     (tr("Pokémon XP / h"),f.as_ref().map(|f|f.pokemon_xp_h)),
                 ]{
                     ui.vertical(|ui|{
-                        ui.label(RichText::new(label).size(10.0).color(DIM));
+                        ui.label(RichText::new(label).size(crate::app::typography::CAPTION).color(DIM));
                         ui.label(RichText::new(value(number))
-                            .size(15.0).strong().color(TEXT));
+                            .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                     });
                     ui.add_space(14.0);
                 }
@@ -321,7 +321,7 @@ pub(super) fn draw_atlas_models(
         scenario.ball.label(),tr("ball efficiency"),efficiency,
         if known_efficiency{tr("server catalog")}else{tr("wiki default")},
         tr("target HP assumed 0% for wiki scenario")) )
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     let all_weight=hunt.species.iter().map(|s|s.weight.max(0.0)).sum::<f64>();
     let prey=models::active_prey_effects(view.automation.as_ref(),view.server_now);
     let mut rows=Vec::new();
@@ -342,26 +342,26 @@ pub(super) fn draw_atlas_models(
     rows.sort_by(|a,b|b.2.total_cmp(&a.2));
     ui.label(RichText::new(tr_dynamic(format!("Capture forecasts · {} species · {} with evolution-stage input",
         rows.len(),rows.iter().filter(|r|r.3.is_some()).count())))
-        .size(12.0).strong().color(TEXT));
+        .size(crate::app::typography::CONTROL).strong().color(TEXT));
     egui::Frame::new().fill(PANEL).corner_radius(9.0)
         .inner_margin(egui::Margin::same(11)).show(ui,|ui|{
             ui.set_min_width(ui.available_width());
             ui.label(RichText::new(tr("MOST COMMON ENCOUNTERS"))
-                .size(10.0).strong().color(DIM));
+                .size(crate::app::typography::CAPTION).strong().color(DIM));
             for (_,name,_share,_,plan) in rows.iter().take(5){
                 ui.horizontal_wrapped(|ui|{
-                    ui.label(RichText::new(name).strong().size(11.0).color(TEXT));
+                    ui.label(RichText::new(name).strong().size(crate::app::typography::SECONDARY).color(TEXT));
                     ui.label(RichText::new(format!(
                         "Catch {} · Caught/h {}",
                         plan.as_ref().map(|p|format!("{:.3}%",p.chance*100.0))
                             .unwrap_or_else(||"—".into()),
                         value(plan.as_ref().map(|p|p.catches_h))
-                    )).size(10.0).color(TEXT));
+                    )).size(crate::app::typography::CAPTION).color(TEXT));
                 });
             }
             if rows.is_empty(){
                 ui.label(RichText::new(tr("No eligible species in this destination."))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
         });
     egui::CollapsingHeader::new(format!(
@@ -389,7 +389,7 @@ pub(super) fn draw_atlas_models(
                     });
             }else{
                 for (_,name,_share,_,plan) in rows.iter().take(32){
-                    ui.label(RichText::new(name).strong().size(12.0).color(TEXT));
+                    ui.label(RichText::new(name).strong().size(crate::app::typography::CONTROL).color(TEXT));
                     ui.horizontal_wrapped(|ui|{
                         for (label,result) in [
                             (tr("Catch / throw"),plan.as_ref()
@@ -404,8 +404,8 @@ pub(super) fn draw_atlas_models(
                                 .unwrap_or_else(||"—".into())),
                         ]{
                             ui.vertical(|ui|{
-                                ui.label(RichText::new(label).size(9.0).color(DIM));
-                                ui.label(RichText::new(result).size(11.0).color(TEXT));
+                                ui.label(RichText::new(label).size(crate::app::typography::MICRO).color(DIM));
+                                ui.label(RichText::new(result).size(crate::app::typography::SECONDARY).color(TEXT));
                             });
                             ui.add_space(10.0);
                         }
@@ -417,11 +417,11 @@ pub(super) fn draw_atlas_models(
         });
     });
     ui.label(RichText::new(tr("Unknown rarity or combat pace = unavailable, not zero. Shiny capture probability in Outland is not inferred from generic wiki odds."))
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     ui.add_space(6.0);
     ui.horizontal_wrapped(|ui|{
         ui.label(RichText::new(tr("Rare items & Outland"))
-            .size(13.0).strong().color(TEXT));
+            .size(crate::app::typography::BODY).strong().color(TEXT));
         ui.label(tr("Ranking target"));
         egui::ComboBox::from_id_salt("atlas-rare-target")
             .selected_text(match scenario.rare_target{
@@ -447,7 +447,7 @@ pub(super) fn draw_atlas_models(
             ui.label(RichText::new(if outland{
                 tr("Preview tier is locked at this trainer level, or the level is unavailable.")
             }else{tr("This destination is below the shiny-egg threshold.")})
-                .size(11.0).color(MUTED));
+                .size(crate::app::typography::SECONDARY).color(MUTED));
         }
         let columns=if ui.available_width()>=820.0{2}else{1};
         ui.columns(columns,|cols|{
@@ -458,10 +458,10 @@ pub(super) fn draw_atlas_models(
                     ui.set_min_width(ui.available_width());
                     ui.horizontal_wrapped(|ui|{
                         ui.label(RichText::new(item.name)
-                            .size(11.0).strong().color(TEXT));
+                            .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                         ui.label(RichText::new(format!(
                             "{:.6}% per eligible kill",item.per_kill*100.0
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                     });
                     ui.horizontal_wrapped(|ui|{
                         for (label,number) in [
@@ -469,25 +469,25 @@ pub(super) fn draw_atlas_models(
                             (tr("Chance / 24h"),format!("{:.2}%",item.chance_24h*100.0)),
                         ]{
                             ui.vertical(|ui|{
-                                ui.label(RichText::new(label).size(9.0).color(DIM));
+                                ui.label(RichText::new(label).size(crate::app::typography::MICRO).color(DIM));
                                 ui.label(RichText::new(number)
-                                    .size(11.0).strong().color(TEXT));
+                                    .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             });
                             ui.add_space(12.0);
                         }
                         if item.craft_hours>0.0{
                             ui.vertical(|ui|{
-                                ui.label(RichText::new(tr("Craft time")).size(9.0).color(DIM));
+                                ui.label(RichText::new(tr("Craft time")).size(crate::app::typography::MICRO).color(DIM));
                                 ui.label(RichText::new(format!("{:.1}h",item.craft_hours))
-                                    .size(11.0).strong().color(TEXT));
+                                    .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             });
                             ui.add_space(12.0);
                         }
                         if item.id==models::SACRIFICE_BONE_ID{
                             ui.vertical(|ui|{
-                                ui.label(RichText::new(tr("Altar points/h")).size(9.0).color(DIM));
+                                ui.label(RichText::new(tr("Altar points/h")).size(crate::app::typography::MICRO).color(DIM));
                                 ui.label(RichText::new(format!("{:.2}",item.altar_points_h))
-                                    .size(11.0).strong().color(TEXT));
+                                    .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             });
                             ui.add_space(12.0);
                         }
@@ -533,7 +533,7 @@ pub(super) fn draw_atlas_models(
         });
     }else{
         ui.label(RichText::new(tr("Outside Outland: Shiny Egg Fragment uses the upstream 30-threshold level ladder; 10 fragments per craft, 168h reference incubation."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     }
 
     // The game no longer awards NPC drops, and catalog prices do not
@@ -541,7 +541,7 @@ pub(super) fn draw_atlas_models(
     // explicit item costs instead of fabricating hourly market revenue.
     ui.add_space(8.0);
     ui.label(RichText::new(tr("Gold and capture costs"))
-        .size(13.0).strong().color(TEXT));
+        .size(crate::app::typography::BODY).strong().color(TEXT));
     let accepted_h=kills.map(|k|k*scenario.accepted_fraction_override.unwrap_or(1.0));
     let gold_cost=ball_quote.and_then(|q|q.gold_price)
         .filter(|price|*price>0.0 && ball_quote.and_then(|q|q.diamond_price)
@@ -561,16 +561,16 @@ pub(super) fn draw_atlas_models(
                     (tr("Ball diamonds / h"),diamond_cost),
                 ]{
                     ui.vertical(|ui|{
-                        ui.label(RichText::new(label).size(10.0).color(DIM));
+                        ui.label(RichText::new(label).size(crate::app::typography::CAPTION).color(DIM));
                         ui.label(RichText::new(value(num))
-                            .size(14.0).strong().color(TEXT));
+                            .size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
                     });
                     ui.add_space(12.0);
                 }
             });
         });
     ui.label(RichText::new(tr("Converted ordinary loot is already included in combat gold. No NPC sales or player-market proceeds are assumed."))
-        .size(10.0).color(MUTED));
+        .size(crate::app::typography::CAPTION).color(MUTED));
     ui.add_space(10.0);
     ui.collapsing(tr("History & forecast comparisons"),|ui|{
         draw_retrospective(ui,history,Some(&hunt.slug),f.as_ref());

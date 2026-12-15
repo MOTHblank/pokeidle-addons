@@ -473,7 +473,7 @@ pub(super) fn draw_atlas_weakness_tiles(
                 let response=ui.add_enabled(
                     reference.is_some(),
                     egui::Button::new(RichText::new(atlas_type_name(kind))
-                        .size(12.0).strong().color(fg))
+                        .size(crate::app::typography::CONTROL).strong().color(fg))
                         .fill(base)
                         .stroke(Stroke::new(if selected{2.5}else{1.0},
                             if selected{fg}else{base.gamma_multiply(0.84)}))
@@ -504,15 +504,15 @@ pub(super) fn draw_atlas_weakness_grid(
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("Weak to"))
-                    .size(12.0).strong().color(TEXT));
+                    .size(crate::app::typography::CONTROL).strong().color(TEXT));
                 if !f.weak_to.is_empty(){
                     ui.label(RichText::new(format!(
                         "{} {}",f.weak_to.len(),tr("selected types")
-                    )).size(10.0).color(ACCENT));
+                    )).size(crate::app::typography::CAPTION).color(ACCENT));
                 }
                 ui.add_space(8.0);
                 ui.label(RichText::new(tr("Match"))
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
                 if ui.selectable_value(&mut f.weakness_match_all,false,tr("Any"))
                     .on_hover_text(tr("Match weaknesses to at least one selected attack type"))
                     .changed(){*page=0;}
@@ -527,7 +527,7 @@ pub(super) fn draw_atlas_weakness_grid(
             ui.add_space(5.0);
             if reference.is_none(){
                 ui.label(RichText::new(tr("Type matchup data unavailable"))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
             // Let the page scroll instead of trapping wheel input inside the
             // weakness grid on narrow windows.
@@ -545,7 +545,7 @@ pub(super) fn atlas_filters_panel(
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui|{
                 ui.label(RichText::new(tr("Filters & sorting"))
-                    .size(12.0).strong().color(TEXT));
+                    .size(crate::app::typography::CONTROL).strong().color(TEXT));
                 if f.active_count()>0 && ui.small_button(tr("Reset filters")).clicked(){
                     f.clear();*page=0;
                 }
@@ -683,7 +683,7 @@ pub(super) fn draw_atlas_destination(
                 ui.label(RichText::new(format!(
                     "{} · Lv {}",
                     dest.hunt.name,dest.hunt.level
-                )).strong().size(11.0).color(TEXT));
+                )).strong().size(crate::app::typography::SECONDARY).color(TEXT));
                 if !dest.unlocked && !current && !pending {
                     ui.colored_label(WARN,tr("Unavailable"));
                 } else if dest.unlocked &&
@@ -703,10 +703,10 @@ pub(super) fn draw_atlas_destination(
                         (tr("Kills/h"),Some(f.kills_h)),
                     ]{
                         ui.vertical(|ui|{
-                            ui.label(RichText::new(label).size(9.0).color(DIM));
+                            ui.label(RichText::new(label).size(crate::app::typography::MICRO).color(DIM));
                             ui.label(RichText::new(value.map(format_hunt_amount)
                                 .unwrap_or_else(||"—".into()))
-                                .size(11.0).strong().color(TEXT));
+                                .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                         });
                         ui.add_space(12.0);
                     }
@@ -716,10 +716,10 @@ pub(super) fn draw_atlas_destination(
                     tr("Simulated combat"),
                     f.coverage*100.0,tr("species modeled"),tr("combat gold"),
                     format_hunt_amount(f.combat_gold_h)
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
             }else{
                 ui.label(RichText::new(tr("Combat forecast unavailable for this location"))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
         });
 }
@@ -744,10 +744,10 @@ pub(super) fn draw_atlas_species(
                     ui.vertical(|ui|{
                         ui.horizontal_wrapped(|ui|{
                             ui.label(RichText::new(&row.name)
-                                .size(14.0).strong().color(TEXT));
+                                .size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
                             ui.label(RichText::new(format!("#{} · Lv {}",row.id,
                                 row.destinations.first().map(|d|d.hunt.level).unwrap_or(0)))
-                                .size(10.0).color(DIM));
+                                .size(crate::app::typography::CAPTION).color(DIM));
                             if row.owned{
                                 crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,GOOD,
                                     RichText::new(tr("In depot")).color(GOOD));
@@ -755,19 +755,19 @@ pub(super) fn draw_atlas_species(
                         });
                         ui.horizontal_wrapped(|ui|{
                             for kind in &row.types{
-                                ui.label(RichText::new(atlas_type_name(kind)).size(10.0).color(ACCENT));
+                                ui.label(RichText::new(atlas_type_name(kind)).size(crate::app::typography::CAPTION).color(ACCENT));
                             }
                             ui.label(RichText::new(format!(
                                 "{} {}",row.destinations.len(),tr("destinations")
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                             ui.label(RichText::new(format!("{}: {}",tr("MKT estimate"),
                                 row.destinations.first().and_then(|d|d.mkt_value)
                                     .map(format_hunt_amount)
                                     .unwrap_or_else(||"—".into())))
-                                .size(10.0).color(MUTED));
+                                .size(crate::app::typography::CAPTION).color(MUTED));
                             if let Some(chance)=native_atlas::hoenn_stone_chance_pct(row.id) {
                                 ui.label(RichText::new(format!("{}: {:.1}%",tr("Base chance per evolution stone"),chance))
-                                    .size(10.0).color(MUTED));
+                                    .size(crate::app::typography::CAPTION).color(MUTED));
                             }
                         });
                     });
@@ -777,7 +777,7 @@ pub(super) fn draw_atlas_species(
                                 ui.label(RichText::new(atlas_value_label(sort,row.best))
                                     .size(16.0).strong().color(TEXT));
                                 ui.label(RichText::new(atlas_sort_label(sort))
-                                    .size(10.0).color(DIM));
+                                    .size(crate::app::typography::CAPTION).color(DIM));
                             });
                         });
                     }
@@ -785,7 +785,7 @@ pub(super) fn draw_atlas_species(
                 if compact{
                     ui.label(RichText::new(format!(
                         "{}  ·  {}",atlas_sort_label(sort),atlas_value_label(sort,row.best)
-                    )).size(12.0).strong().color(TEXT));
+                    )).size(crate::app::typography::CONTROL).strong().color(TEXT));
                 }
                 draw_atlas_selected_weaknesses(
                     ui,reference,&row.types,&filters.weak_to
@@ -800,7 +800,7 @@ pub(super) fn draw_atlas_species(
                         ui.label(RichText::new(tr_dynamic(format!(
                             "Top: {} · Lv {}",
                             best.hunt.name,best.hunt.level
-                        ))).size(10.0).color(MUTED));
+                        ))).size(crate::app::typography::CAPTION).color(MUTED));
                         if !best.unlocked{
                             ui.colored_label(WARN,tr("Top result locked"));
                         }
@@ -855,7 +855,7 @@ pub(super) fn draw_atlas_species(
                                 if row.destinations.len()>35{
                                     ui.label(RichText::new(
                                         tr("Showing the first 35 ranked destinations.")
-                                    ).size(10.0).color(MUTED));
+                                    ).size(crate::app::typography::CAPTION).color(MUTED));
                                 }
                             });
                         }
@@ -889,33 +889,33 @@ pub(super) fn draw_atlas_species_selector(
             ui.horizontal(|ui|{
                 ui.label(RichText::new(row.name.chars().take(2)
                     .collect::<String>().to_uppercase())
-                    .size(11.0).strong().color(ACCENT));
+                    .size(crate::app::typography::SECONDARY).strong().color(ACCENT));
                 ui.vertical(|ui|{
                     ui.label(RichText::new(&row.name)
-                        .strong().size(12.0).color(TEXT));
+                        .strong().size(crate::app::typography::CONTROL).color(TEXT));
                     ui.label(RichText::new(format!("{}: {}",tr("MKT estimate"),
                         row.destinations.first().and_then(|d|d.mkt_value)
                             .map(format_hunt_amount)
                             .unwrap_or_else(||"—".into())))
-                        .size(9.0).color(MUTED));
+                        .size(crate::app::typography::MICRO).color(MUTED));
                     if let Some(chance)=native_atlas::hoenn_stone_chance_pct(row.id) {
                         ui.label(RichText::new(format!("{}: {:.1}%",tr("Base chance per evolution stone"),chance))
-                            .size(9.0).color(MUTED));
+                            .size(crate::app::typography::MICRO).color(MUTED));
                     }
                     ui.label(RichText::new(format!(
                         "#{} · {} {} · Lv {}{}",
                         row.id,row.destinations.len(),tr("locations"),
                         row.destinations.first().map(|d|d.hunt.level).unwrap_or(0),
                         if row.owned{tr(" · In depot")}else{""}
-                    )).size(10.0).color(MUTED));
+                    )).size(crate::app::typography::CAPTION).color(MUTED));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
                     ui.vertical(|ui|{
                         ui.label(RichText::new(atlas_value_label(sort,row.best))
-                            .size(12.0).strong()
+                            .size(crate::app::typography::CONTROL).strong()
                             .color(if row.best.is_some(){TEXT}else{DIM}));
                         ui.label(RichText::new(atlas_sort_label(sort))
-                            .size(9.0).color(MUTED));
+                            .size(crate::app::typography::MICRO).color(MUTED));
                     });
                 });
             });
@@ -953,39 +953,39 @@ pub(super) fn draw_atlas_explorer(
                 "Weak to: {} · {}",
                 filters.weak_to.iter().map(|kind|atlas_type_name(kind).to_owned()).collect::<Vec<_>>().join(" + "),
                 if filters.weakness_match_all{tr("ALL selected")}else{tr("ANY selected")}
-            ))).size(11.0).strong().color(ACCENT));
+            ))).size(crate::app::typography::SECONDARY).strong().color(ACCENT));
         });
     }
     if filters.collection!=AtlasCollection::All && !view.roster_ready {
         ui.label(RichText::new(
             tr("Depot filtering uses the current account's roster; an empty or not-yet-loaded depot cannot establish historical captures.")
-        ).size(10.0).color(WARN));
+        ).size(crate::app::typography::CAPTION).color(WARN));
     }
     ui.horizontal_wrapped(|ui|{
         ui.label(RichText::new(format!(
             "{} {} · {} {}",
             rows.len(),tr("species"),view.unlocked_hunt_count(),tr("available hunts")
-        )).strong().size(11.0).color(TEXT));
+        )).strong().size(crate::app::typography::SECONDARY).color(TEXT));
         if cache.is_pending(){
             ui.label(RichText::new(tr("Calculating combat models..."))
-                .size(10.0).color(WARN));
+                .size(crate::app::typography::CAPTION).color(WARN));
         }
     });
     if matches!(filters.sort,AtlasSort::Shiny) {
         ui.label(RichText::new(
             tr("Shiny estimates use a base rate of 1 in 24,000 wild encounters outside Outland. Capture chances and extra bonuses are not included.")
-        ).size(10.0).color(WARN));
+        ).size(crate::app::typography::CAPTION).color(WARN));
     }
     if filters.sort==AtlasSort::Gold {
         ui.label(RichText::new(tr("Gold rankings use simulated kills/h for every hunt; measured current-hunt gold is shown separately."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     }
     if filters.sort==AtlasSort::SaleValue {
         ui.label(RichText::new(tr("Estimated MKT NPC buyback for a non-shiny quality-1 capture, using its caught level. Not RMT player-market prices."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     } else if matches!(filters.sort,AtlasSort::Capture|AtlasSort::ShinyCaught|AtlasSort::OutlandRare){
         ui.label(RichText::new(tr("Conditional model; capture odds use the selected ball and modifiers."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     }
     // Keep travel controls accessible even when the active filters return
     // zero matches; they should never depend on Explorer search results.
@@ -1001,7 +1001,7 @@ pub(super) fn draw_atlas_explorer(
             .inner_margin(egui::Margin::same(14)).show(ui,|ui|{
                 ui.set_min_width(ui.available_width());
                 ui.label(RichText::new(tr("No matching Pokémon"))
-                    .size(13.0).strong().color(TEXT));
+                    .size(crate::app::typography::BODY).strong().color(TEXT));
                 let message=if filters.collection!=AtlasCollection::All
                     && !view.roster_ready{
                     tr("Waiting for the full Pokémon depot before ownership can be filtered.")
@@ -1012,7 +1012,7 @@ pub(super) fn draw_atlas_explorer(
                 }else{
                     tr("Try a wider level range, different availability or fewer filters. Unknown model values are never treated as zero.")
                 };
-                ui.label(RichText::new(message).size(11.0).color(MUTED));
+                ui.label(RichText::new(message).size(crate::app::typography::SECONDARY).color(MUTED));
                 if filters.active_count()>0 &&
                     ui.small_button(tr("Reset explorer filters")).clicked(){
                     filters.clear();*page=0;
@@ -1045,7 +1045,7 @@ pub(super) fn draw_atlas_explorer(
             ui.vertical(|ui|{
                 ui.set_width(list_width);
                 ui.label(RichText::new("POKÉMON")
-                    .size(10.0).strong().color(DIM));
+                    .size(crate::app::typography::CAPTION).strong().color(DIM));
                 ui.add_space(5.0);
                 for row in slice{
                     if draw_atlas_species_selector(
@@ -1060,7 +1060,7 @@ pub(super) fn draw_atlas_explorer(
             ui.vertical(|ui|{
                 ui.set_width(details_width);
                 ui.label(RichText::new(tr("SPECIES DETAILS"))
-                    .size(10.0).strong().color(DIM));
+                    .size(crate::app::typography::CAPTION).strong().color(DIM));
                 ui.add_space(5.0);
                 if let Some(row)=slice.iter().find(|row|
                     filters.selected_species==Some(row.id)){

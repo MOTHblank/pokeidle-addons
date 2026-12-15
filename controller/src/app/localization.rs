@@ -1148,6 +1148,22 @@ pub(super) fn tr<'a>(en: &'a str) -> &'a str {
         "Start the account, then sign in to PokéIdle in the Firefox window." => "Inicie a conta e entre no PokéIdle pela janela do Firefox.",
         "Automation is managed in the controller. Start this account to see its current settings." =>
             "A automação é gerenciada no aplicativo. Inicie a conta para ver as configurações atuais.",
+        "Search bosses" => "Buscar chefes",
+        "All rewards" => "Todas as recompensas",
+        "Estimated value" => "Valor estimado",
+        "Available entries" => "Entradas disponíveis",
+        "Eligible bosses only" => "Somente chefes elegíveis",
+        "Reset filters" => "Limpar filtros",
+        "No bosses match these filters" => "Nenhum chefe corresponde aos filtros",
+        "Boss statistics" => "Estatísticas de chefes",
+        "Recorded totals since tracking began (older losses unavailable)" => "Totais registrados desde o início do acompanhamento (derrotas anteriores indisponíveis)",
+        "Victories" => "Vitórias",
+        "Defeats" => "Derrotas",
+        "Win rate" => "Taxa de vitórias",
+        "Recorded loot value (priced items only)" => "Valor dos saques registrados (somente itens com preço)",
+        "Estimated net of recorded entry tokens" => "Valor líquido estimado das fichas de entrada registradas",
+        "Retained wins: actual / expected" => "Vitórias no histórico: real / esperado",
+        "Observed drop rate" => "Taxa de obtenção observada",
         _ => translations::pt(en),
     }
 }
