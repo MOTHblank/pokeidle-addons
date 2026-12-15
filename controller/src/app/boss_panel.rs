@@ -9,11 +9,11 @@ use super::{
 use super::hunt_panel::components::{
     atlas_type_multiplier, atlas_type_name, atlas_types_for_active, draw_atlas_matchup,
 };
-use crate::native_boss::{BossCatalogDrop, BossEntry, BossView};
+use crate::native_boss::{BossAttemptValue, BossCatalogDrop, BossEntry, BossView, tower};
 use crate::native_hunts::HuntView;
 use crate::native_items::ItemCatalog;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 const BOSS_HISTORY_PAGE_SIZE: usize = 15;
 
@@ -369,9 +369,9 @@ fn draw_boss_selector(
                         {
                             ui.label(
                                 RichText::new(format!(
-                                    "~{} {} / {}",
+                                    "~{} {} / {}{}",
                                     format_gems(val.expected_gems),tr("Gems"),
-                                    tr("try"),
+                                    tr("win"), if val.priced_drops < val.total_drops { " (partial)" } else { "" },
                                 ))
                                 .size(crate::app::typography::MICRO)
                                 .color(GOOD),
@@ -413,6 +413,7 @@ enum BossSort {
     #[default]
     Region,
     Value,
+    ValuePerToken,
     Attempts,
     Damage,
 }
@@ -453,6 +454,12 @@ fn filtered_bosses<'a>(
     match filters.sort {
         BossSort::Region => {},
         BossSort::Value => entries.sort_by(|a, b| value(b).total_cmp(&value(a))),
+        BossSort::ValuePerToken => entries.sort_by(|a,b| {
+            let per_token = |entry: &BossEntry| entry.expected_value_at(now, &view.rmt_gem_prices)
+                .filter(|v| v.priced_drops > 0)
+                .map(|v| v.expected_gems / entry.tokens_per_entry.max(1) as f64).unwrap_or(-1.0);
+            per_token(b).total_cmp(&per_token(a))
+        }),
         BossSort::Attempts => entries.sort_by_key(|entry| std::cmp::Reverse(boss_attempts(entry, hunt))),
         BossSort::Damage => entries.sort_by(|a, b| b.damage_multiplier(hunt).unwrap_or(-1.0)
             .total_cmp(&a.damage_multiplier(hunt).unwrap_or(-1.0))),
@@ -490,7 +497,7 @@ fn draw_boss_catalog(
                     ui.selectable_value(&mut filters.reward, key.to_owned(), tr(label));
                 }
             });
-        let sorts = [(BossSort::Region, "Region"), (BossSort::Value, "Estimated value"), (BossSort::Attempts, "Available entries"), (BossSort::Damage, "Boss damage")];
+        let sorts = [(BossSort::Region, "Region"), (BossSort::Value, "Estimated value"), (BossSort::ValuePerToken, "Value per token"), (BossSort::Attempts, "Available entries"), (BossSort::Damage, "Boss damage")];
         egui::ComboBox::from_id_salt("boss-sort")
             .selected_text(tr(sorts.iter().find(|(kind, _)| *kind == filters.sort).map(|(_, label)| *label).unwrap_or("Region")))
             .show_ui(ui, |ui| {
@@ -603,22 +610,22 @@ fn draw_boss_details(
                 }
                 if !todays_drops.is_empty() {
                     if !view.rmt_prices_ready {
-                        resource_chip(ui, &format!("{}: …", tr("Est. value / attempt")));
+                        resource_chip(ui, &format!("{}: …", tr("Est. loot / win")));
                     } else if let Some(val) = attempt_value.as_ref().filter(|v| v.priced_drops > 0) {
                         resource_chip(ui, &format!(
                             "{}: ~{} {}",
-                            tr("Est. value / attempt"),
+                            tr("Est. loot / win"),
                             format_gems(val.expected_gems),tr("Gems"),
                         ));
                         if attempts > 0 {
                             resource_chip(ui, &format!(
                                 "{}: ~{} {}",
-                                tr("Total est. value"),
+                                tr("If every entry wins"),
                                 format_gems(val.expected_gems * attempts as f64),tr("Gems"),
                             ));
                         }
                     } else {
-                        resource_chip(ui, &format!("{}: —", tr("Est. value / attempt")));
+                        resource_chip(ui, &format!("{}: —", tr("Est. loot / win")));
                     }
                 }
                 resource_chip(ui, &format!(
@@ -633,6 +640,35 @@ fn draw_boss_details(
             });
             ui.add_space(5.0);
             draw_boss_weaknesses(ui, reference, &entry.types);
+            if let Some(total) = view.server_victories.as_ref().map(|v| v.get(&entry.key).copied().unwrap_or(0)) {
+                ui.label(format!("{}: {}", tr("Lifetime server victories"), total));
+            }
+            if let Some(val) = attempt_value.as_ref().filter(|v| v.priced_drops > 0) {
+                ui.label(format!("{}: {} / {} · {}: {}",
+                    tr("Priced rewards"), val.priced_drops, val.total_drops,
+                    tr("Unknown probabilities"), val.unknown_chance_drops));
+                ui.label(format!("{}: ~{} {}",
+                    tr("Gross loot per token (on win)"),
+                    format_gems(val.expected_gems / entry.tokens_per_entry.max(1) as f64), tr("Gems")));
+                if let Some(rate) = view.win_rate(&entry.key) {
+                    let gross = val.expected_gems * rate;
+                    ui.label(format!("{}: ~{} {} ({:.1}%)",
+                        tr("Win-rate adjusted loot per entry"), format_gems(gross), tr("Gems"), rate * 100.0));
+                    if let Some(price) = token_price(view, entry.token_id) {
+                        ui.label(format!("{}: {:+.2} {}",
+                            tr("Estimated net per entry (priced loot)"), gross - price * entry.tokens_per_entry as f64, tr("Gems")));
+                    }
+                }
+            }
+            egui::CollapsingHeader::new(tr("Three-day reward forecast"))
+                .id_salt(("boss-forecast", &entry.key)).show(ui, |ui| {
+                    for (offset, label) in ["Today", "Tomorrow", "Day after tomorrow"].into_iter().enumerate() {
+                        let when = now.saturating_add(offset as u64 * 86_400);
+                        let reward = boss_reward_label(entry, when).unwrap_or_else(|| "—".into());
+                        let value = entry.expected_value_at(when, &view.rmt_gem_prices);
+                        ui.label(format!("{}: {} · {}", tr(label), reward, value_text(value.as_ref(), 1.0)));
+                    }
+                });
             if let Some(stats) = view.statistics.get(&entry.key) {
                 egui::CollapsingHeader::new(tr("Boss statistics"))
                     .id_salt(("boss-stats", &entry.key))
@@ -1247,6 +1283,130 @@ fn draw_boss_history_card(
         });
 }
 
+fn token_price(view: &BossView, item_id: u64) -> Option<f64> {
+    view.rmt_gem_prices.get(&item_id).and_then(|p| p.avg_gems)
+        .filter(|p| p.is_finite() && *p > 0.0)
+}
+
+fn value_text(value: Option<&BossAttemptValue>, divisor: f64) -> String {
+    match value {
+        Some(v) if v.priced_drops > 0 => format!("~{} {}{}",
+            format_gems(v.expected_gems / divisor), tr("Gems"),
+            if v.priced_drops < v.total_drops { " (partial)" } else { "" }),
+        Some(v) if v.total_drops == 0 => format!("0 {}", tr("Gems")),
+        _ => "—".into(),
+    }
+}
+
+fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64,
+    index: usize, catalog: Option<&ItemCatalog>) {
+    egui::CollapsingHeader::new(tr("Eternal Tower — planner"))
+        .id_salt(("tower-planner", index)).default_open(false).show(ui, |ui| {
+            let tower = &view.tower;
+            let tokens = hunt.items.get(&tower::TOKEN_ID).copied().unwrap_or(0);
+            ui.horizontal_wrapped(|ui| {
+                resource_chip(ui, &format!("{}: {}", tr("Boss Tokens"), tokens));
+                resource_chip(ui, match (tower.enabled, tower.active, tower.used_today) {
+                    (Some(false), _, _) => tr("Closed"),
+                    (_, Some(true), _) => tr("In progress"),
+                    (_, _, Some(true)) => tr("Used today"),
+                    (Some(true), Some(false), Some(false)) => tr("Available"),
+                    _ => tr("Waiting for Tower information"),
+                });
+                if let Some(rotation) = tower.rotation.and_then(|r| tower::ROTATIONS.get(usize::from(r)-1)) {
+                    resource_chip(ui, rotation);
+                }
+                if let Some(rotation) = tower.next_rotation.and_then(|r| tower::ROTATIONS.get(usize::from(r)-1)) {
+                    resource_chip(ui, &format!("{}: {}", tr("Tomorrow"), rotation));
+                }
+                if let Some(reset) = tower.next_reset_ms {
+                    let remaining = (reset / 1000).saturating_sub(now);
+                    resource_chip(ui, &format!("{}: {:02}:{:02}:{:02}", tr("Reset"),
+                        remaining/3600, remaining/60%60, remaining%60));
+                }
+            });
+            if let Some(floor) = tower.floor {
+                ui.label(format!("{}: {} / {}", tr("Floor"), floor,
+                    tower.target.map(|n| n.to_string()).unwrap_or_else(|| "—".into())));
+            }
+            if let Some(best) = tower.best_floor {
+                ui.label(format!("{}: {} · {}: {}", tr("Weekly best floor"), best,
+                    tr("Rank"), tower.weekly_rank.map(|n| n.to_string()).unwrap_or_else(|| "—".into())));
+            }
+            ui.label(tr("Planning only. Estimates assume one reward roll per cleared guardian floor; weekly prizes and other gains are excluded."));
+            let id = ui.id().with(("tower-clear-limit", index));
+            let mut cleared = ui.ctx().data_mut(|d| d.get_temp::<u8>(id).unwrap_or(100));
+            ui.add(egui::Slider::new(&mut cleared, 0..=100).text(tr("Assumed cleared floor")));
+            ui.ctx().data_mut(|d| d.insert_temp(id, cleared));
+            for target in tower::TARGETS {
+                let cost = tower::cost(target).expect("valid target");
+                let estimate = tower::value(target, cleared, &view.rmt_gem_prices);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("{} {} · Lv {}", tr("Floor"),target,
+                        tower::floor_level(target).unwrap_or_default())).strong());
+                    resource_chip(ui, &format!("{} {}", cost, tr("tokens")));
+                    ui.label(value_text(estimate.as_ref(), 1.0));
+                    ui.label(format!("{}/{}", value_text(estimate.as_ref(), cost as f64), tr("token")));
+                    if let (Some(price), Some(v)) = (token_price(view, tower::TOKEN_ID), estimate.as_ref().filter(|v| v.priced_drops > 0 || v.total_drops == 0)) {
+                        ui.label(format!("{}: {:+.2} {}", tr("Net (priced loot)"),v.expected_gems - cost as f64 * price,tr("Gems")));
+                    }
+                    if tokens < cost { ui.label(RichText::new(tr("Not enough tokens")).color(WARN)); }
+                });
+                egui::CollapsingHeader::new(tr("Expected reward quantities")).id_salt(("tower-quantities",target)).show(ui, |ui| {
+                    if let Some(qty) = tower::quantities(target, cleared) {
+                        for (i, quantity) in qty.into_iter().enumerate() {
+                            let name = crate::native_items::display_name(catalog,tower::REWARD_IDS[i]);
+                            let name = if name.starts_with("Item #") { tower::REWARD_NAMES[i].to_owned() } else { name };
+                            ui.label(format!("{}: {:.6}",name,quantity));
+                        }
+                    }
+                });
+                ui.separator();
+            }
+            ui.label(tr("Weekly ranking: 50 diamonds (1st), 20 (2nd–10th), 5 (11th–100th); not included in gem estimates."));
+            ui.label(tr("Milestones: floors 20, 60, 100."));
+        });
+}
+
+fn draw_token_optimizer(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64, index: usize) {
+    egui::CollapsingHeader::new(tr("Boss Token optimizer"))
+        .id_salt(("token-optimizer",index)).default_open(false).show(ui, |ui| {
+            let tokens = hunt.items.get(&tower::TOKEN_ID).copied().unwrap_or(0);
+            ui.label(format!("{}: {}", tr("Boss Tokens"), tokens));
+            if let Some(price) = token_price(view,tower::TOKEN_ID) {
+                ui.label(format!("{}: {} {}",tr("7d market price per token"),format_gems(price),tr("Gems")));
+            } else { ui.label(tr("No reliable market price for Boss Token; showing gross gameplay value.")); }
+            ui.label(tr("Ranked by priced gross loot per token at full success; partial prices and win rates are shown separately."));
+            let mut rows: Vec<(String,u64,BossAttemptValue,Option<f64>)> = Vec::new();
+            for entry in &view.catalog {
+                if entry.token_id != tower::TOKEN_ID || entry.tokens_per_entry == 0
+                    || !hunt.trainer_level.is_some_and(|level| level >= entry.min_level) { continue; }
+                if let Some(v) = entry.expected_value_at(now,&view.rmt_gem_prices).filter(|v| v.priced_drops > 0) {
+                    rows.push((entry.name.clone(),entry.tokens_per_entry,v,view.win_rate(&entry.key)));
+                }
+            }
+            for target in tower::TARGETS {
+                if let Some(v) = tower::value(target,target,&view.rmt_gem_prices).filter(|v| v.priced_drops > 0) {
+                    rows.push((format!("{} {}",tr("Tower floor"),target),u64::from(target/10),v,None));
+                }
+            }
+            rows.sort_by(|a,b| (b.2.expected_gems/b.1 as f64).total_cmp(&(a.2.expected_gems/a.1 as f64)));
+            if rows.is_empty() { ui.label(tr("Waiting for priced rewards and eligibility information")); }
+            for (name,cost,value,rate) in rows {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(name).strong());
+                    ui.label(format!("{} {}",cost,tr("tokens")));
+                    ui.label(format!("{}/{}",value_text(Some(&value),cost as f64),tr("token")));
+                    if tokens < cost { ui.label(RichText::new(tr("Not enough tokens")).color(WARN)); }
+                    if let Some(rate) = rate {
+                        ui.label(format!("{}: {:.1}% · ~{} {}/{}",tr("Recorded win rate"),rate*100.0,
+                            format_gems(value.expected_gems*rate/cost as f64),tr("Gems"),tr("token")));
+                    }
+                });
+            }
+        });
+}
+
 pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     let index = app.workspace.automation_account;
     if app.runtimes[index].game.native.is_none() {
@@ -1269,10 +1429,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             snapshot.native_restock.enabled,
         )
     };
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let now = view.now_seconds();
     let until_rotation = seconds_until_boss_rotation(now);
     if until_rotation <= 60 {
         ui.ctx().request_repaint_after(Duration::from_secs(until_rotation.max(1)));
@@ -1382,6 +1539,10 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             }
             ui.add_space(10.0);
 
+            draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref());
+            ui.add_space(10.0);
+            draw_token_optimizer(ui, &view, &hunt, now, index);
+            ui.add_space(10.0);
             // Hunt Atlas-style master/detail selection: boss cards on the
             // left, selected combat and entry information on the right.
             if !view.catalog_ready {
