@@ -1,7 +1,10 @@
 //! Native Hunt Atlas reference: public game creature catalogs plus the bundled
 //! upstream type chart; loaded only when Hunt Atlas opens.
 //! No third-party guide request. Authenticated hunts remain server-authoritative.
-use crate::native_hunts::{HuntEntry, HuntView, PokemonInfo, base_xp, gross_gold_per_kill, canonical_species_id};
+use crate::native_hunts::{HuntEntry,HuntView,PokemonInfo,base_xp,gross_gold_per_kill};
+use crate::native_species::{canonical_species_id,is_outland_species,outland_base_species,
+    special_species_tables,OUTLAND_MIN,OUTLAND_MAX};
+pub(crate) use crate::native_species::{special_capture_species,is_legendary_or_mythical};
 #[cfg(test)]
 use crate::native_hunts::HuntSpecies;
 #[path = "native_atlas_combat.rs"]
@@ -42,51 +45,6 @@ pub struct Reference {
     pub catalog_hunt_levels: BTreeMap<u64,u32>,
     /// Upstream evolution/mega ancestor base stats and step counts for `nota`.
     pub nota_ancestors: BTreeMap<u64,Vec<([f64;6],u32)>>,
-}
-fn special_species_tables()->&'static (BTreeSet<u64>,BTreeMap<u64,u64>,BTreeMap<u64,u64>){
-    static IDS:OnceLock<(BTreeSet<u64>,BTreeMap<u64,u64>,BTreeMap<u64,u64>)>=OnceLock::new();
-    IDS.get_or_init(||{
-        let special=include_str!("../assets/visual/upstream-special-dex.tsv")
-            .lines().filter_map(|line|line.parse::<u64>().ok())
-            .collect::<BTreeSet<_>>();
-        let forms=include_str!("../assets/visual/upstream-form-base.tsv")
-            .lines().filter_map(|line|{
-                let (id,dex)=line.split_once('\t')?;
-                Some((id.parse::<u64>().ok()?,dex.parse::<u64>().ok()?))
-            }).collect::<BTreeMap<_,_>>();
-        let megas=include_str!("../assets/visual/upstream-megas.tsv")
-            .lines().filter_map(|line|{
-                let mut cols=line.split('\t');
-                let id=cols.next()?.parse::<u64>().ok()?;
-                let base=cols.next()?.parse::<u64>().ok()?;
-                Some((id,base))
-            }).collect::<BTreeMap<_,_>>();
-        (special,forms,megas)
-    })
-}
-/// Lendários, míticos e Megas seguem contratos próprios: não devem
-/// receber chances de captura normais, mesmo que apareçam em um catálogo
-/// antigo de hunts ou em uma previsão de spawn.
-pub fn special_capture_species(id:u64)->bool{
-    let id=canonical_species_id(id);
-    let (special,forms,megas)=special_species_tables();
-    if megas.contains_key(&id){return true}
-    let dex=forms.get(&id).copied().unwrap_or(id);
-    special.contains(&dex)
-}
-/// Upstream `ehLendarioOuMitico` (shared/mistico.mjs): Megas of ordinary
-/// species still have normal `nota`, while Legendaries/Mythicals (including
-/// their forms and Megas) display `GLITCH`.
-pub fn is_legendary_or_mythical(id:u64)->bool{
-    if id==0{return false}
-    let (special,forms,megas)=special_species_tables();
-    let id=canonical_species_id(id);
-    let dex=if let Some(&base)=megas.get(&id){
-        base
-    }else{
-        forms.get(&id).copied().unwrap_or(id)
-    };
-    special.contains(&dex)
 }
 /// Ordinary hunts use stages exclusively. An incomplete stage catalog
 /// must produce an unknown chance, NEVER a price-based chance from old rules.
@@ -292,8 +250,7 @@ pub fn merge_creature_catalog(reference:&mut Reference,data:&Value){
     for raw in rows{
         let Some(raw_id)=raw.get("pokeId").and_then(Value::as_u64)
             else{continue};
-        let id=if (10501..10548).contains(&raw_id){raw_id-8500}
-            else{canonical_species_id(raw_id)};
+        let id=canonical_species_id(raw_id);
         if id==0 {continue}
         let level=raw.get("huntLevel").and_then(Value::as_u64)
             .filter(|v|*v<=u32::MAX as u64).map(|v|v as u32);
@@ -309,50 +266,61 @@ pub fn merge_creature_catalog(reference:&mut Reference,data:&Value){
         if let Some(rarity)=crate::native_atlas_models::catalog_rarity(level,sell,npc){
             reference.capture_rarities.insert(id,rarity);
         }
-        // The game's capture stage is determined by evolutionary links, not
-        // by market price or hunt level. Hold the edges until every catalog
-        // (including regional forms) has been merged.
-        if let Some(name)=raw.get("name").and_then(Value::as_str)
-            .filter(|s|!s.is_empty()) {
+        // Partial patches update existing metadata; an incomplete new
+        // species may contribute economy or evolution data but not combat.
+        let name=raw.get("name").and_then(Value::as_str).filter(|s|!s.trim().is_empty());
+        if name.is_some() || reference.species.contains_key(&id) {
             reference.capture_catalog_ids.insert(id);
-            if let Some(next)=raw.get("evolvesToId").and_then(Value::as_u64)
-                .filter(|v|*v>0) {
-                let next=if (10501..10548).contains(&next){next-8500}else{canonical_species_id(next)};
-                reference.capture_evolutions.insert(id,next);
-            }
-            let types=["type1","type2"].iter().filter_map(|key|
-                raw.get(*key).and_then(Value::as_str)
-                    .filter(|s|!s.is_empty())).map(str::to_owned)
-                .collect::<Vec<_>>();
-            let base=["baseHp","baseAtk","baseDef","baseSpAtk","baseSpDef","baseSpeed"]
-                .iter().filter_map(|key|raw.get(*key).and_then(Value::as_f64))
-                .collect::<Vec<_>>();
-            if types.len()>0 && base.len()==6 && base.iter().all(|n|n.is_finite()&&*n>0.0) {
-                let mut moves=raw.get("attacks").and_then(Value::as_array)
-                    .map(|arr|arr.iter().filter_map(|attack|{
-                        let move_type=attack.get("type")?.as_str()?;
-                        let power=attack.get("power")?.as_f64()?;
-                        let cooldown=attack.get("cooldownMs")?.as_f64()?;
-                        if !power.is_finite()||power<0.0||!cooldown.is_finite()||cooldown<=0.0{return None}
-                        Some(ReferenceMove{
-                            move_type:move_type.to_owned(),
-                            special:attack.get("category").and_then(Value::as_str)
-                                ==Some("SPECIAL"),
-                            power,cooldown,
-                            min_level:attack.get("learnLevel").and_then(Value::as_u64)
-                                .unwrap_or(1).min(u32::MAX as u64) as u32,
-                        })
-                    }).collect::<Vec<_>>()).unwrap_or_default();
-                if moves.is_empty() {
-                    if let Some(existing)=reference.species.get(&id) {
-                        moves=existing.moves.clone();
-                    }
-                }
-                reference.species.insert(id,ReferenceSpecies{
-                    name:name.to_owned(),types,base,moves,
-                });
+        }
+        if reference.capture_catalog_ids.contains(&id) {
+            if let Some(next)=raw.get("evolvesToId").and_then(Value::as_u64) {
+                let next=canonical_species_id(next);
+                if next>0 && next!=id {reference.capture_evolutions.insert(id,next);}
+                else {reference.capture_evolutions.remove(&id);}
             }
         }
+
+        let existing=reference.species.get(&id);
+        let name=name.map(str::to_owned).or_else(||existing.map(|s|s.name.clone()));
+        let Some(name)=name else{continue};
+        let mut base=existing.map(|s|s.base.clone()).unwrap_or_else(||vec![0.0;6]);
+        if base.len()!=6 {base=vec![0.0;6];}
+        for (i,key) in ["baseHp","baseAtk","baseDef","baseSpAtk","baseSpDef","baseSpeed"].iter().enumerate() {
+            if let Some(value)=positive(key){base[i]=value;}
+        }
+        let old_types=existing.map(|s|s.types.as_slice()).unwrap_or_default();
+        let primary=raw.get("type1").and_then(Value::as_str).filter(|s|is_standard_type(s))
+            .or_else(||old_types.first().map(String::as_str));
+        let secondary=match raw.get("type2") {
+            Some(v) if v.is_null() || v.as_str()==Some("")=>None,
+            Some(v)=>v.as_str().filter(|s|is_standard_type(s))
+                .or_else(||old_types.get(1).map(String::as_str)),
+            None=>old_types.get(1).map(String::as_str),
+        };
+        let Some(primary)=primary else{continue};
+        let mut types=vec![primary.to_owned()];
+        if let Some(second)=secondary.filter(|s|*s!=primary){types.push(second.to_owned());}
+        if !base.iter().all(|n|n.is_finite()&&*n>0.0){continue}
+        let moves=raw.get("attacks").and_then(Value::as_array).and_then(|arr|{
+            // The server replaces whole attack arrays, not individual moves.
+            // Reject a malformed nonempty array rather than silently dropping
+            // some attacks and publishing a misleading forecast.
+            arr.iter().map(|attack|{
+                let move_type=attack.get("type")?.as_str()?;
+                let power=attack.get("power")?.as_f64()?;
+                let cooldown=attack.get("cooldownMs")?.as_f64()?;
+                if !is_standard_type(move_type)||!power.is_finite()||power<0.0
+                    ||!cooldown.is_finite()||cooldown<=0.0{return None}
+                Some(ReferenceMove{
+                    move_type:move_type.to_owned(),
+                    special:attack.get("category").and_then(Value::as_str)==Some("SPECIAL"),
+                    power,cooldown,
+                    min_level:attack.get("learnLevel").and_then(Value::as_u64)
+                        .unwrap_or(1).min(u32::MAX as u64) as u32,
+                })
+            }).collect::<Option<Vec<_>>>()
+        }).unwrap_or_else(||existing.map(|s|s.moves.clone()).unwrap_or_default());
+        reference.species.insert(id,ReferenceSpecies{name,types,base,moves});
     }
 }
 
@@ -420,7 +388,7 @@ pub fn finalize_capture_stages(reference:&mut Reference){
         // the national Pokémon whose art or types they may reuse.
         if !special_capture_species(id){
             reference.capture_stages.insert(id,
-                if (2001..=2058).contains(&id){100}else{cap});
+                if is_outland_species(id){100}else{cap});
         }
     }
 }
@@ -444,8 +412,10 @@ fn merge_upstream_megas(reference:&mut Reference){
         if stats.len()!=6||columns[3].is_empty(){continue}
         let types=[columns[3],columns[4]].iter().filter(|s|!s.is_empty())
             .map(|s|(*s).to_owned()).collect::<Vec<_>>();
+        let moves=reference.species.get(&id).map(|s|s.moves.clone())
+            .filter(|moves|!moves.is_empty()).unwrap_or(base.moves);
         reference.species.insert(id,ReferenceSpecies{
-            name:columns[2].to_owned(),types,base:stats,moves:base.moves,
+            name:columns[2].to_owned(),types,base:stats,moves,
         });
     }
 }
@@ -638,11 +608,10 @@ pub fn pokemon_grade(mon: &PokemonInfo, reference: Option<&Reference>) -> Option
     }
     Some(PokemonGrade::Score(js_round_positive(grade * 1000.0) / 1000.0))
 }
-/// Spreadsheet move overrides from upstream shared/golpes-planilhas.mjs,
-/// v1.408.7. The static creature JSON has not been regenerated for every
-/// balance pass. The table includes normal species, named Outland variants
-/// and all 94 Megas; every move here is unlocked at level 1. No made-up
-/// Mega signature attack or legacy cooldown is inserted.
+/// Upstream v1.542.6 app.js applies audit overrides BEFORE spreadsheet
+/// balancing and Outland inheritance. Explicit spreadsheet entries therefore
+/// take precedence over live catalog attacks, while species not in the sheet
+/// keep their merged live moves. Every spreadsheet move unlocks at level 1.
 fn apply_upstream_movesets(reference:&mut Reference) {
     let mut by_id:BTreeMap<u64,Vec<ReferenceMove>>=BTreeMap::new();
     for line in include_str!("../assets/visual/upstream-movesets-v1542.tsv").lines() {
@@ -671,7 +640,7 @@ fn apply_upstream_movesets(reference:&mut Reference) {
         }
     }
     let explicit_outland:BTreeSet<u64>=by_id.keys().copied()
-        .filter(|id|(2001..=2058).contains(id)).collect();
+        .filter(|id|is_outland_species(*id)).collect();
     for (id,moves) in by_id {
         if let Some(species)=reference.species.get_mut(&id) {
             species.moves=moves;
@@ -684,19 +653,10 @@ fn apply_upstream_movesets(reference:&mut Reference) {
 /// explicit Outland sheet exists, the base species' final moveset. Preserve
 /// the variant's own types and leave unavailable base data untouched.
 fn inherit_outland_bases(reference:&mut Reference,explicit:&BTreeSet<u64>) {
-    const PREFIXES:&[&str]=&["Brave ","Tribal ","Ancient ","War ","Furious ","Charged ","Magnetic ","Evil ","Freezing ","Psy ","Heavy ","Milch-","Roll ","Hard ","Brute ","Enraged ","Dark ","Trickmaster ","Banshee ","Taekwondo ","Enigmatic ","Magma ","Toxic "];
-    let names:BTreeMap<&str,u64>=include_str!("../assets/visual/upstream-outland-base.tsv")
-        .lines().filter_map(|line|{
-            let (name,id)=line.split_once('\t')?;
-            Some((name,id.parse().ok()?))
-        }).collect();
-    for id in 2001..=2058 {
+    for id in OUTLAND_MIN..OUTLAND_MAX {
         let Some(variant)=reference.species.get(&id) else{continue};
-        let name=variant.name.trim();
-        let base_name=PREFIXES.iter().find_map(|prefix|name.strip_prefix(*prefix))
-            .unwrap_or(name).to_ascii_lowercase();
-        let Some(base_id)=names.get(base_name.as_str()) else{continue};
-        let Some(base)=reference.species.get(base_id) else{continue};
+        let Some(base_id)=outland_base_species(id,&variant.name) else{continue};
+        let Some(base)=reference.species.get(&base_id) else{continue};
         let stats=base.base.clone();
         let moves=(!explicit.contains(&id)).then(||base.moves.clone());
         if let Some(variant)=reference.species.get_mut(&id) {
@@ -823,10 +783,9 @@ pub fn bestiary_bp_by_type(view: &HuntView, reference: &Reference) -> BTreeMap<S
     for hunt in view.hunts.iter() {
         if hunt.area.eq_ignore_ascii_case("outland") { continue; }
         for spawn in &hunt.species {
-            let id = spawn.id;
+            let id = canonical_species_id(spawn.id);
             if id == 0
-                || (2001..=2058).contains(&id)
-                || (10501..=10548).contains(&id)
+                || is_outland_species(id)
                 || megas.contains_key(&id)
                 || is_legendary_or_mythical(id)
             {
@@ -837,7 +796,7 @@ pub fn bestiary_bp_by_type(view: &HuntView, reference: &Reference) -> BTreeMap<S
     }
     let mut seen_keys = BTreeSet::new();
     for id in candidate_ids {
-        // Only retired Hoenn aliases share a Pokédex key.
+        // Documented legacy IDs share a canonical species key.
         let key = canonical_species_id(id);
         if !seen_keys.insert(key) { continue; }
         let Some(meta) = reference.species.get(&key) else { continue };
@@ -981,6 +940,44 @@ mod tests {
         assert_eq!(mon.moves[0].min_level,15);
         assert_eq!(mon.moves[0].cooldown,2300.0);
         assert_eq!(reference.chart["ELECTRIC"]["GROUND"],0.0);
+    }
+    #[test]
+    fn partial_catalog_overrides_preserve_missing_fields_and_follow_sheet_precedence(){
+        let mut reference=Reference::default();
+        merge_creature_catalog(&mut reference,&serde_json::json!({"creatures":[
+            {"pokeId":25,"name":"Pikachu","type1":"ELECTRIC","baseHp":35,"baseAtk":55,
+             "baseDef":40,"baseSpAtk":50,"baseSpDef":50,"baseSpeed":90,
+             "attacks":[{"type":"ELECTRIC","power":30,"cooldownMs":13000}]},
+            {"pokeId":10506,"name":"Furious Scyther","type1":"BUG","type2":"FLYING",
+             "baseHp":70,"baseAtk":110,"baseDef":80,"baseSpAtk":55,"baseSpDef":80,"baseSpeed":105},
+            {"pokeId":1999,"name":"Future species","type1":"WATER","type2":"ICE",
+             "baseHp":50,"baseAtk":50,"baseDef":50,"baseSpAtk":50,"baseSpDef":50,"baseSpeed":50}
+        ]}));
+        merge_creature_catalog(&mut reference,&serde_json::json!({"overrides":[
+            {"pokeId":25,"attacks":[{"type":"ELECTRIC","power":999,"cooldownMs":60000,"learnLevel":15,"category":"SPECIAL"}]},
+            {"pokeId":2006,"baseAtk":115},
+            {"pokeId":1999,"baseSpeed":60,"type2":null,"attacks":[{"type":"WATER","power":77,"cooldownMs":21000}]},
+            {"pokeId":1998,"attacks":[{"type":"WATER","power":77,"cooldownMs":21000}]}
+        ]}));
+        assert_eq!(reference.species[&25].name,"Pikachu");
+        assert_eq!(reference.species[&25].base,vec![35.0,55.0,40.0,50.0,50.0,90.0]);
+        assert_eq!(reference.species[&25].moves[0].power,999.0);
+        assert_eq!(reference.species[&25].moves[0].min_level,15);
+        assert_eq!(reference.species[&2006].base[1],115.0);
+        assert!(!reference.species.contains_key(&10506));
+        assert_eq!(reference.species[&1999].types,vec!["WATER"]);
+        assert_eq!(reference.species[&1999].base[5],60.0);
+        assert!(!reference.species.contains_key(&1998));
+        merge_creature_catalog(&mut reference,&serde_json::json!({"overrides":[
+            {"pokeId":1999,"baseHp":-1,"attacks":[{"type":"WATER","power":1,"cooldownMs":0}]}
+        ]}));
+        assert_eq!(reference.species[&1999].base[0],50.0);
+        assert_eq!(reference.species[&1999].moves[0].power,77.0);
+        apply_upstream_movesets(&mut reference);
+        assert!(reference.species[&25].moves.iter().all(|m|m.power!=999.0));
+        assert_eq!(reference.species[&1999].moves[0].power,77.0);
+        finalize_capture_stages(&mut reference);
+        assert_eq!(capture_inputs(&reference,10506),(Some(100),None));
     }
     #[test]
     fn catalog_merge_adds_regional_forms_and_preserves_identity(){
