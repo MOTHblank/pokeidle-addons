@@ -690,6 +690,18 @@ impl NativeSession {
         if !command.is_valid() {
             return Err("This game action is not available".into());
         }
+        if let GameCommand::TeamMove {pokemon_id,from_slot,target_id,slot}=&command {
+            let current=self.hunt_snapshot();
+            let move_=crate::native_hunts::PartyMove{pokemon_id:*pokemon_id,from_slot:*from_slot,
+                target_id:*target_id,slot:*slot,sent:Instant::now()};
+            if !current.roster_ready || !move_.matches_roster(&current.pokemon_roster) {
+                return Err("Party changed; drag again using the current order".into());
+            }
+            if current.party_move_pending.is_some() ||
+                current.party_move_until.is_some_and(|until|until>Instant::now()) {
+                return Err("Wait before changing party order again".into());
+            }
+        }
         if let GameCommand::SellPokemon(id) = &command {
             let view=self.hunt_snapshot();
             let pokemon=view.pokemon_roster.iter().find(|p|p.id==*id)
@@ -1298,6 +1310,16 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                             hunt_intel.cancel_hunt_intent();
                             if hunt_intel.view.in_center { continue; }
                         }
+                        if let GameCommand::TeamMove {pokemon_id,from_slot,target_id,slot}=&command {
+                            let move_=crate::native_hunts::PartyMove{pokemon_id:*pokemon_id,from_slot:*from_slot,
+                                target_id:*target_id,slot:*slot,sent:Instant::now()};
+                            if let Err(error)=hunt_intel.request_party_move(move_) {
+                                hunt_intel.view.party_move_error=Some(error);
+                                if let Ok(mut view)=hunts.lock(){*view=hunt_intel.snapshot();}
+                                continue;
+                            }
+                            if let Ok(mut view)=hunts.lock(){*view=hunt_intel.snapshot();}
+                        }
                         let payload = command.wire().to_string();
                         if let GameCommand::OutlandTier(tier)=&command{
                             // Revalidate against the latest server-derived level,
@@ -1313,6 +1335,9 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                         }
                         if socket.send(Message::Text(payload.into())).is_err() {
                             gameplay.failed(&command, "Could not send the action to PokéIdle");
+                            if matches!(command,GameCommand::TeamMove{..}) {
+                                hunt_intel.party_move_failed("Party order could not be sent");
+                            }
                             if matches!(command, GameCommand::Hunt(_)) {
                                 hunt_intel.command_failed("Hunt selection transport failed");
                             }

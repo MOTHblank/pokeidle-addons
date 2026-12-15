@@ -840,6 +840,9 @@ fn overview_team_member_usable(
         .is_some_and(|level| pokemon.level <= level.saturating_add(5))
 }
 
+#[derive(Clone,Copy)]
+struct PartyDrag { account:usize,pokemon_id:u64,slot:u64 }
+
 fn draw_overview_team_menu(
     app: &mut ControllerApp,
     ui: &mut egui::Ui,
@@ -870,7 +873,7 @@ fn draw_overview_team_menu(
     ui.menu_button(
         RichText::new(tr("Your Pokémon")).size(9.0).color(DIM),
         |ui| {
-            ui.set_min_width(210.0);
+            ui.set_min_width(248.0);
             let Some(view) = view else {
                 ui.label("—");
                 return;
@@ -889,7 +892,23 @@ fn draw_overview_team_menu(
                 return;
             }
 
-            for pokemon in team {
+            let cooldown=view.party_move_until.map(|until|
+                until.saturating_duration_since(Instant::now())).unwrap_or_default();
+            let can_reorder=fresh && pending_id.is_none() && view.party_move_pending.is_none()
+                && cooldown.is_zero() && team.len()>1;
+            ui.label(RichText::new(tr("Drag a handle onto another Pokémon to swap party positions")).size(9.0).color(DIM));
+            if let Some(error)=&view.party_move_error {
+                ui.label(RichText::new(tr_dynamic(error.clone())).size(9.0));
+            }
+            if view.party_move_pending.is_some() {
+                ui.label(tr("Waiting for party order confirmation"));
+                ui.ctx().request_repaint_after(Duration::from_millis(250));
+            } else if !cooldown.is_zero() {
+                ui.label(format!("{}: {}s",tr("Party reorder cooldown"),cooldown.as_secs_f64().ceil() as u64));
+                ui.ctx().request_repaint_after(Duration::from_millis(250));
+            }
+            let mut requested_move=None;
+            for (position,pokemon) in team.iter().enumerate() {
                 let active = active_id == Some(pokemon.id);
                 let pending = pending_id == Some(pokemon.id);
                 let usable = overview_team_member_usable(view, pokemon);
@@ -902,11 +921,40 @@ fn draw_overview_team_menu(
                     compact_text(&pokemon.name, 22),
                     pokemon.level,
                 );
-                let mut response = ui.add_enabled(
-                    can_switch,
-                    egui::Button::new(RichText::new(label).size(10.0))
-                        .min_size(egui::vec2(210.0, 27.0)),
-                );
+                let row=ui.push_id((index,pokemon.id),|ui| {
+                    ui.horizontal(|ui| {
+                        let grip=ui.add_enabled(can_reorder,
+                            egui::Label::new(RichText::new(format!("{} ⋮⋮",position+1)).size(11.0))
+                                .sense(egui::Sense::drag()))
+                            .on_hover_text(tr("Drag to swap party positions"));
+                        if can_reorder {
+                            if let Some(slot)=pokemon.slot {
+                                grip.dnd_set_drag_payload(PartyDrag{account:index,pokemon_id:pokemon.id,slot});
+                            }
+                        }
+                        ui.add_enabled(can_switch && view.party_move_pending.is_none(),
+                            egui::Button::new(RichText::new(label).size(10.0))
+                                .min_size(egui::vec2(210.0,27.0)))
+                    })
+                }).inner;
+                let mut response=row.inner;
+                let target=row.response;
+                if can_reorder {
+                    if target.dnd_hover_payload::<PartyDrag>().is_some_and(|drag|
+                        drag.account==index && drag.pokemon_id!=pokemon.id) {
+                        ui.painter().rect_stroke(target.rect,3.0,
+                            egui::Stroke::new(1.5,ui.visuals().selection.stroke.color),
+                            egui::StrokeKind::Inside);
+                    }
+                    if let Some(drag)=target.dnd_release_payload::<PartyDrag>() {
+                        if drag.account==index && drag.pokemon_id!=pokemon.id {
+                            if let Some(slot)=pokemon.slot {
+                                requested_move=Some(GameCommand::TeamMove{pokemon_id:drag.pokemon_id,
+                                    from_slot:drag.slot,target_id:pokemon.id,slot});
+                            }
+                        }
+                    }
+                }
                 if active {
                     response = response.on_hover_text(tr("Active"));
                 } else if pending {
@@ -938,6 +986,15 @@ fn draw_overview_team_menu(
                         }
                         Err(error) => app.set_status(tr_dynamic(error), true),
                     }
+                }
+            }
+            if let Some(command)=requested_move {
+                let result=app.runtimes[index].game.native.as_ref()
+                    .ok_or_else(||"No live connection".to_owned())
+                    .and_then(|native|native.send_command(command));
+                match result {
+                    Ok(())=>app.set_status(tr("Waiting for party order confirmation"),false),
+                    Err(error)=>app.set_status(tr_dynamic(error),true),
                 }
             }
         },
