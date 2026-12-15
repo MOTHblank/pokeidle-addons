@@ -473,7 +473,15 @@ impl Restock {
                 "Purchase acknowledgement timed out"
             };
             self.status.last_error = Some(reason.into());
-            self.status.phase = "Backoff".into();
+            // An unanswered send might have succeeded. Discard the stale
+            // balance and require a new authoritative snapshot of the exact
+            // inventory category, not an unrelated item or capture receipt.
+            let kind=order.kind;
+            self.awaiting_inventory=Some(kind);
+            self.awaiting_inventory_since=Some(now);
+            self.known_stock[Self::idx(kind)]=false;
+            self.gold=None;
+            self.status.phase = "Rechecking last order".into();
             self.pending = None;
             self.status.pending = false;
             self.blocked_until = Some(now + RETRY_BACKOFF);
@@ -486,7 +494,7 @@ impl Restock {
             if self.inventory_update_overdue(now) {
                 self.status.phase = "Waiting for inventory".into();
                 self.status.last_error = Some(
-                    "Purchase confirmed; stock update overdue. Restock paused, game still connected".into()
+                    "Purchase stock update overdue. Restock paused, game still connected".into()
                 );
             } else {
                 self.status.phase = "Waiting for updated inventory".into();
@@ -689,8 +697,31 @@ mod tests {
         welcome(&mut r, now);
         assert!(r.next(now).is_some());
         assert!(r.next(now + Duration::from_secs(11)).is_none());
-        assert_eq!(r.status.phase, "Backoff");
+        assert_eq!(r.status.phase, "Rechecking last order");
         assert!(r.next(now + Duration::from_secs(12)).is_none());
+        assert!(r.next(now + Duration::from_secs(45)).is_none());
+        r.ingest(r#"{"t":"estado","estado":{"gold":190,"items":{"200":20}}}"#,
+            now+Duration::from_secs(46));
+        assert!(r.next(now+Duration::from_secs(46)).is_none());
+        r.ingest(r#"{"t":"estado","estado":{"balls":{"4":3}}}"#,
+            now+Duration::from_secs(47));
+        assert!(r.next(now+Duration::from_secs(47)).is_some());
+    }
+    #[test]
+    fn timed_out_order_requires_new_balance_even_after_inventory_refresh() {
+        let now=Instant::now();
+        let mut r=configured();
+        welcome(&mut r,now);
+        assert!(r.next(now).is_some());
+        assert!(r.next(now+Duration::from_secs(11)).is_none());
+        r.ingest(r#"{"t":"estado","estado":{"balls":{"4":3}}}"#,
+            now+Duration::from_secs(45));
+        assert!(r.next(now+Duration::from_secs(45)).is_none());
+        assert_eq!(r.status.phase,"Waiting for gold");
+        r.ingest(r#"{"t":"estado","estado":{"gold":100}}"#,
+            now+Duration::from_secs(46));
+        assert!(r.next(now+Duration::from_secs(46)).is_none());
+        assert_eq!(r.status.phase,"Gold reserve protected");
     }
     #[test]
     fn item_purchases_are_supported_only_from_verified_catalog() {
