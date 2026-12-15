@@ -1013,15 +1013,17 @@ impl BossManager {
                         // the encounter ends, retaining arena would make Overview
                         // report a boss fight indefinitely during a normal hunt.
                         let ended_key = event.get("key").and_then(Value::as_str);
-                        if self.view.arena.is_some() &&
-                            ended_key.is_none_or(|key|
-                                self.view.arena.as_deref() == Some(key)) {
+                        let active_key = self.view.arena.clone();
+                        let context_key = active_key.as_deref()
+                            .or_else(|| self.trip.as_ref().map(|trip| trip.key.as_str()));
+                        let matches_context = context_key.is_none() ||
+                            ended_key.is_none_or(|key| context_key == Some(key));
+                        if active_key.is_some() && matches_context {
                             self.view.arena = None;
                         }
-                        // An explicitly unrelated event can still carry valid loot,
-                        // but must not change the active encounter's cooldown.
-                        if self.view.arena.is_none() || ended_key.is_none_or(|key|
-                            self.view.arena.as_deref() == Some(key)) {
+                        // A delayed victory may contain legitimate loot, but must
+                        // not change the active/requested encounter's cooldown.
+                        if matches_context {
                             self.view.cooldown_until =
                                 Some(Instant::now() + BOSS_NEXT_FIGHT_DELAY);
                         }
@@ -1073,7 +1075,8 @@ impl BossManager {
                                 if !trip.repeat { trip.ended = true; }
                             }
                         }
-                        if event.get("k").and_then(Value::as_str) == Some("bossPerdeu") {
+                        if (matches_arena || matches_trip || self.trip.is_none()) &&
+                            event.get("k").and_then(Value::as_str) == Some("bossPerdeu") {
                             if let Some(key) = ended_key.or(active_key.as_deref())
                                 .filter(|key| !key.is_empty()) {
                                 let stats = Arc::make_mut(&mut self.view.statistics)
