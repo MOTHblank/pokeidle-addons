@@ -66,6 +66,8 @@ pub(super) struct WorkspaceState {
     pub(super) selected_details: Option<usize>,
     /// Overview active-Pokémon requests awaiting authoritative activeId confirmation.
     pub(super) pokemon_switch_pending: [Option<(u64, Instant)>;4],
+    /// Short-lived UI preview before the native worker publishes a swap.
+    pub(super) party_move_queued: [Option<crate::native_hunts::PartyMove>;4],
     pub(super) restock_open: [bool;4],
     pub(super) session_reset_confirm: [bool;4],
     pub(super) account_names_dirty: [bool; 4],
@@ -108,6 +110,7 @@ impl Default for WorkspaceState {
             boss_history_filter: std::array::from_fn(|_| String::new()),
             selected_details: None,
             pokemon_switch_pending: std::array::from_fn(|_| None),
+            party_move_queued: [None;4],
             restock_open: [false;4],
             session_reset_confirm: [false;4],
             account_names_dirty: [false; 4],
