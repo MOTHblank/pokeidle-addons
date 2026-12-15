@@ -188,8 +188,7 @@ pub(super) fn draw_account_switcher(
                     };
                     let selected_here = selected == Some(index);
                     let name = compact_text(&app.accounts[index].name, 15);
-                    let text = format!("{} {}\n{}", if color == GOOD { "●" } else if color == WARN { "◐" } else { "○" },
-                        name, state);
+                    let text = format!("{}\n{}",name,state);
                     let response = ui.add_sized([button_width, 40.0],
                         egui::Button::new(RichText::new(text).size(10.0)
                             .color(if selected_here { TEXT } else { MUTED }))
@@ -203,6 +202,9 @@ pub(super) fn draw_account_switcher(
                                 else if color == WARN { WARN.linear_multiply(0.45) }
                                 else { BORDER }))
                             .corner_radius(6.0));
+                    super::ui_icons::paint(ui,egui::Rect::from_center_size(
+                        egui::pos2(response.rect.left()+7.0,response.rect.top()+7.0),egui::vec2(9.0,9.0)),
+                        super::ui_icons::Icon::Dot,color);
                     if response.on_hover_text(format!("{} · {}", profile.label(), state)).clicked() {
                         next = Some(index);
                     }
@@ -280,7 +282,7 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
             // This does not query a sampler: the indicator is a cheap state check.
             let recording = app.recording.as_ref()
                 .is_some_and(|session| session.is_running());
-            let recording_label = recording.then(|| format!("● {} · REC", tr("Diagnostics")));
+            let recording_label = recording.then(|| format!("{} · REC", tr("Diagnostics")));
             let diagnostics_name = recording_label.as_deref().unwrap_or(tr("Diagnostics"));
             if sidebar_button(ui, diagnostics_name,
                 app.workspace.panel_tab == PanelTab::Diagnostics).clicked() {

@@ -16,12 +16,12 @@ fn metric(ui: &mut egui::Ui, name: &str, value: String, color: Color32) {
 fn phase_label(phase: moth_twitch::MinerPhase, br: bool) -> (&'static str, Color32) {
     use moth_twitch::MinerPhase::*;
     match phase {
-        Online => (label(br, "● Connected", "● Conectado"), GOOD),
-        Connecting => (label(br, "◌ Connecting", "◌ Conectando"), WARN),
-        Reconnecting => (label(br, "◌ Reconnecting", "◌ Reconectando"), WARN),
-        NeedsLogin => (label(br, "○ Sign-in required", "○ Login necessário"), WARN),
-        Failed => (label(br, "● Connection error", "● Erro de conexão"), BAD),
-        Stopped => (label(br, "○ Stopped", "○ Parado"), MUTED),
+        Online => (label(br, "Connected", "Conectado"), GOOD),
+        Connecting => (label(br, "Connecting", "Conectando"), WARN),
+        Reconnecting => (label(br, "Reconnecting", "Reconectando"), WARN),
+        NeedsLogin => (label(br, "Sign-in required", "Login necessário"), WARN),
+        Failed => (label(br, "Connection error", "Erro de conexão"), BAD),
+        Stopped => (label(br, "Stopped", "Parado"), MUTED),
     }
 }
 
@@ -42,36 +42,38 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
         .corner_radius(7.0).inner_margin(egui::Margin::symmetric(10, 8))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                toggle_favorite=ui.small_button(if favorite {"★"}else{"☆"})
+                toggle_favorite=super::ui_icons::button(ui,
+                    if favorite{super::ui_icons::Icon::StarFilled}else{super::ui_icons::Icon::Star},
+                    true,egui::vec2(24.0,22.0),14.0)
                     .on_hover_text(label(br,"Toggle favorite streamer",
                         "Marcar ou desmarcar streamer favorito")).clicked();
                 ui.label(RichText::new(&channel.login).size(12.0).strong().color(TEXT));
                 ui.label(RichText::new(if channel.live {
-                    label(br,"● LIVE","● AO VIVO")
+                    label(br,"LIVE","AO VIVO")
                 } else {
-                    label(br,"○ Offline","○ Offline")
+                    label(br,"Offline","Offline")
                 }).size(10.0).color(if channel.live {GOOD}else{MUTED}));
                 if channel.watching {
                     ui.label(RichText::new(label(br,
-                        "▶ WATCHING", "▶ ASSISTINDO"))
+                        "WATCHING", "ASSISTINDO"))
                         .size(10.0).strong().color(GOOD));
                 }
                 ui.label(RichText::new(if recent {
-                    label(br, "● Active", "● Ativo")
+                    label(br, "Active", "Ativo")
                 } else if checked {
-                    label(br, "◌ Checking", "◌ Verificando")
+                    label(br, "Checking", "Verificando")
                 } else {
-                    label(br, "○ Awaiting data", "○ Aguardando dados")
+                    label(br, "Awaiting data", "Aguardando dados")
                 }).size(10.0).color(if recent { GOOD } else if checked { WARN } else { MUTED }));
                 if channel.live {
                     let (streak_text,streak_color)=if channel.streak_confirmed==Some(true) {
-                        (label(br,"✓ Streak collected","✓ Sequência coletada"),GOOD)
+                        (label(br,"Streak collected","Sequência coletada"),GOOD)
                     } else if channel.streak_priority_exhausted {
-                        (label(br,"○ Streak not confirmed","○ Sequência não confirmada"),WARN)
+                        (label(br,"Streak not confirmed","Sequência não confirmada"),WARN)
                     } else if channel.watching {
-                        (label(br,"◌ Collecting streak","◌ Coletando sequência"),WARN)
+                        (label(br,"Collecting streak","Coletando sequência"),WARN)
                     } else {
-                        (label(br,"◌ Waiting for streak slot","◌ Aguardando vaga de sequência"),MUTED)
+                        (label(br,"Waiting for streak slot","Aguardando vaga de sequência"),MUTED)
                     };
                     ui.label(RichText::new(streak_text).size(10.0).color(streak_color));
                 }
@@ -84,7 +86,7 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                     ui.label(RichText::new(format!("+{}", channel.points_gained))
                         .size(11.0).color(GOOD));
                 }
-                open = ui.small_button("↗").on_hover_text(label(br,
+                open = super::ui_icons::button(ui,super::ui_icons::Icon::External,true,egui::vec2(24.0,22.0),13.0).on_hover_text(label(br,
                     "Open in this account's Firefox profile and follow the channel if needed",
                     "Abrir no perfil Firefox desta conta e seguir o canal se necessário")).clicked();
             });
@@ -193,7 +195,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     .and_then(|game| game.twitch_miner_snapshot())
                     .is_some_and(|state| state.phase == moth_twitch::MinerPhase::Online);
                 let title = format!("{}{}", app.accounts[index].name,
-                    if active { " ●" } else { "" });
+                    if active { " *" } else { "" });
                 if ui.selectable_label(selected, title).clicked() {
                     app.workspace.twitch_selected_account = index;
                 }
@@ -215,7 +217,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         let phase = snapshot.as_ref().map(|state| state.phase);
         let (status, tone) = phase
             .map(|phase| phase_label(phase, br))
-            .unwrap_or((label(br, "○ Optional sign-in", "○ Login opcional"), MUTED));
+            .unwrap_or((label(br, "Optional sign-in", "Login opcional"), MUTED));
         let desired = snapshot.as_ref().map_or(0, |state| state.desired);
         let available = snapshot.as_ref().map_or(0, |state| state.active);
         let gained = snapshot.as_ref().map_or(0, |state| state.points_gained);
@@ -261,7 +263,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             });
             ui.add_space(5.0);
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(label(br,"● LIVE NOW","● AO VIVO AGORA"))
+                ui.label(RichText::new(label(br,"LIVE NOW","AO VIVO AGORA"))
                     .size(10.0).strong().color(if live_names.is_empty(){MUTED}else{GOOD}));
                 ui.label(RichText::new(if live_names.is_empty() {
                     label(br,"None detected","Nenhuma detectada").to_owned()
@@ -270,7 +272,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 }).size(10.0).color(TEXT));
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(label(br,"▶ WATCHING NOW","▶ ASSISTINDO AGORA"))
+                ui.label(RichText::new(label(br,"WATCHING NOW","ASSISTINDO AGORA"))
                     .size(10.0).strong().color(if mining_names.is_empty(){MUTED}else{GOOD}));
                 ui.label(RichText::new(if mining_names.is_empty() {
                     label(br,"No stream selected yet","Nenhuma live selecionada ainda").to_owned()
@@ -316,19 +318,19 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             if let Some(state)=snapshot.as_ref() {
                 if connected {
                     ui.label(RichText::new(if state.reference_client {
-                        label(br,"✓ Signed in with Twitch code",
-                            "✓ Login por código Twitch")
+                        label(br,"Signed in with Twitch code",
+                            "Login por código Twitch")
                     } else {
-                        label(br,"✓ Signed in through Firefox",
-                            "✓ Login via Firefox")
+                        label(br,"Signed in through Firefox",
+                            "Login via Firefox")
                     }).size(10.0).color(GOOD));
                 }
                 let pubsub_text=if state.pubsub_connected {
-                    label(br,"● Point updates connected",
-                        "● Atualização de pontos conectada")
+                    label(br,"Point updates connected",
+                        "Atualização de pontos conectada")
                 } else {
-                    label(br,"○ Reconnecting point updates",
-                        "○ Reconectando atualização de pontos")
+                    label(br,"Reconnecting point updates",
+                        "Reconectando atualização de pontos")
                 };
                 ui.label(RichText::new(pubsub_text).size(10.0)
                     .color(if state.pubsub_connected {GOOD}else{WARN}));

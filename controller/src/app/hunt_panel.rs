@@ -197,8 +197,10 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
         runtime.hunt.hunt_action_pending=None;
     }
     ui.horizontal_wrapped(|ui|{
-        ui.label(RichText::new(if live {tr("● Game connected")}else{tr("● Game stale")})
-            .size(11.0).strong().color(if live {GOOD}else{WARN}));
+        let color=if live{GOOD}else{WARN};
+        crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,color,
+            RichText::new(if live {tr("Game connected")}else{tr("Game stale")})
+                .size(11.0).strong().color(color));
         if let Some(received)=status.last_received {
             ui.label(RichText::new(tr_dynamic(format!("Last game packet: {}s ago",
                 received.elapsed().as_secs()))).size(10.0).color(MUTED));

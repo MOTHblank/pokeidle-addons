@@ -166,9 +166,9 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         } else if downloading {
                             tr("Downloading update...").to_owned()
                         } else if let Some(version) = staged_version.as_ref() {
-                            format!("✓ v{version}")
+                            format!("{} v{version}",tr("Ready"))
                         } else if let Some(version) = latest_version.as_ref().filter(|_| newer) {
-                            format!("↑ v{version}")
+                            format!("{} v{version}",tr("Available"))
                         } else if latest_version.is_some() {
                             tr("Up to date").to_owned()
                         } else {
@@ -202,10 +202,9 @@ pub(super) fn draw_credits(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         app.save_app_preferences(next);
                     }
 
-                    let check_response = ui.add_enabled(
-                        !checking && !downloading,
-                        egui::Button::new(RichText::new("↻").size(10.0)),
-                    ).on_hover_text(tr("Check now"));
+                    let check_response=super::ui_icons::button(ui,super::ui_icons::Icon::Refresh,
+                        !checking && !downloading,egui::vec2(24.0,22.0),14.0)
+                        .on_hover_text(tr("Check now"));
                     if check_response.clicked() {
                         match update::check_now(&app.update_status) {
                             Ok(_) => app.set_status(tr("Update check started"), false),

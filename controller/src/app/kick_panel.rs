@@ -498,11 +498,11 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
                      favorite: bool, selected: bool) -> (bool, bool) {
     let br = pt_br();
     let (state, state_color) = if !selected && channel.live.is_none() {
-        (kick_label(br, "○ Not monitored", "○ Não monitorado"), MUTED)
+        (kick_label(br, "Not monitored", "Não monitorado"), MUTED)
     } else { match channel.live {
-        Some(true) => (kick_label(br, "● LIVE", "● AO VIVO"), GOOD),
-        Some(false) => (kick_label(br, "○ Offline", "○ Offline"), MUTED),
-        None => (kick_label(br, "◌ Checking", "◌ Verificando"), WARN),
+        Some(true) => (kick_label(br, "LIVE", "AO VIVO"), GOOD),
+        Some(false) => (kick_label(br, "Offline", "Offline"), MUTED),
+        None => (kick_label(br, "Checking", "Verificando"), WARN),
     }};
     let points = channel.points.map(|value| value.to_string())
         .unwrap_or_else(|| "—".to_owned());
@@ -515,7 +515,9 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
         .corner_radius(7.0).inner_margin(egui::Margin::symmetric(10, 7))
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                toggle_favorite = ui.small_button(if favorite { "★" } else { "☆" })
+                toggle_favorite = super::ui_icons::button(ui,
+                    if favorite{super::ui_icons::Icon::StarFilled}else{super::ui_icons::Icon::Star},
+                    true,egui::vec2(24.0,22.0),14.0)
                     .on_hover_text(kick_label(br,
                         "Toggle preferred streamer (favorites fill slots first)",
                         "Alternar streamer favorito (favoritos ocupam as vagas primeiro)"))
@@ -540,7 +542,7 @@ fn kick_channel_line(ui: &mut egui::Ui, channel: &KickChannelRow,
                     ui.label(RichText::new(kick_label(br, "Outdated", "Desatualizado"))
                         .size(10.0).color(WARN));
                 }
-                open = ui.small_button("↗")
+                open = super::ui_icons::button(ui,super::ui_icons::Icon::External,true,egui::vec2(24.0,22.0),13.0)
                     .on_hover_text(kick_label(br,
                         "Open in this account's Firefox profile",
                         "Abrir no perfil Firefox desta conta"))
@@ -606,7 +608,7 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             let account = &app.accounts[index];
             let selected = app.workspace.kick_selected_account == index;
             let active = app.runtimes[index].kick.kick_monitor.is_some();
-            let title = format!("{}{}", account.name, if active { " ●" } else { "" });
+            let title = format!("{}{}", account.name, if active { " *" } else { "" });
             if ui.selectable_label(selected, title).clicked() {
                 app.workspace.kick_selected_account = index;
             }
@@ -682,13 +684,13 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(&app.accounts[index].name)
                 .size(15.0).strong().color(TEXT));
             let (status, color) = if auth_denied {
-                (kick_label(br, "● Private API blocked", "● API privada bloqueada"), WARN)
+                (kick_label(br, "Private API blocked", "API privada bloqueada"), WARN)
             } else if running {
-                (kick_label(br, "● Monitor running", "● Monitor em execução"), GOOD)
+                (kick_label(br, "Monitor running", "Monitor em execução"), GOOD)
             } else if app.runtimes[index].kick.kick_saved_login {
-                (kick_label(br, "○ Waiting to start", "○ Aguardando início"), MUTED)
+                (kick_label(br, "Waiting to start", "Aguardando início"), MUTED)
             } else {
-                (kick_label(br, "○ Sign in required", "○ Login necessário"), MUTED)
+                (kick_label(br, "Sign in required", "Login necessário"), MUTED)
             };
             ui.label(RichText::new(status).size(10.0).color(color));
         });
@@ -843,8 +845,8 @@ pub(super) fn draw_kick_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         "Marque seus streamers favoritos. Eles ocupam vagas na ordem em que foram marcados; outros canais oficiais ao vivo ocupam o restante."))
         .size(10.0).color(MUTED));
     ui.label(RichText::new(kick_label(br,
-        "The ↗ Open channel button opens Kick in this account's Firefox profile without automation flags.",
-        "O botão ↗ Abrir canal abre a Kick no perfil Firefox desta conta sem sinalizadores de automação."))
+        "The Open channel button opens Kick in this account's Firefox profile without automation flags.",
+        "O botão Abrir canal abre a Kick no perfil Firefox desta conta sem sinalizadores de automação."))
         .size(10.0).color(MUTED));
     ui.add_space(6.0);
 

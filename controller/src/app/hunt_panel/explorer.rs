@@ -467,14 +467,12 @@ pub(super) fn draw_atlas_weakness_tiles(
                 let selected=f.weak_to.contains(*kind);
                 let base=atlas_type_color(kind);
                 // Keep the exact classic hue visible in both states.
-                // The checkmark and contrast-colored border, not dimming,
-                // communicate which type is selected.
+                // The contrast-colored border, not dimming, communicates
+                // which type is selected without a missing checkmark glyph.
                 let fg=atlas_type_text_color(base);
                 let response=ui.add_enabled(
                     reference.is_some(),
-                    egui::Button::new(RichText::new(if selected{
-                        format!("✓ {}",atlas_type_name(kind))
-                    }else{atlas_type_name(kind).to_owned()})
+                    egui::Button::new(RichText::new(atlas_type_name(kind))
                         .size(12.0).strong().color(fg))
                         .fill(base)
                         .stroke(Stroke::new(if selected{2.5}else{1.0},
@@ -580,7 +578,9 @@ pub(super) fn atlas_filters_panel(
                         tr("Fastest kills")).clicked(){
                         f.sort=AtlasSort::Kills;f.ascending=false;*page=0;
                     }
-                    if ui.small_button(if f.ascending{"↑"}else{"↓"})
+                    if crate::app::ui_icons::button(ui,
+                        if f.ascending{crate::app::ui_icons::Icon::Up}else{crate::app::ui_icons::Icon::Down},
+                        true,egui::vec2(20.0,20.0),12.0)
                         .on_hover_text(if f.ascending{tr("Ascending sort")}
                             else{tr("Descending sort")}).clicked(){
                         f.ascending=!f.ascending;*page=0;
@@ -749,7 +749,8 @@ pub(super) fn draw_atlas_species(
                                 row.destinations.first().map(|d|d.hunt.level).unwrap_or(0)))
                                 .size(10.0).color(DIM));
                             if row.owned{
-                                ui.colored_label(GOOD,tr("● In depot"));
+                                crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,GOOD,
+                                    RichText::new(tr("In depot")).color(GOOD));
                             }
                         });
                         ui.horizontal_wrapped(|ui|{

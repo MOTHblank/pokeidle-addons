@@ -203,13 +203,13 @@ fn draw_account_manager_card(app: &mut ControllerApp, ui: &mut egui::Ui,
             ui.label(RichText::new(format!("Kick · {} {}",
                 kick_channels, if pt_br() { "canais" } else { "channels" }))
                 .size(10.0).color(if kick_running { GOOD } else { MUTED }));
-            if ui.small_button(if pt_br() { "Gerenciar Kick →" }
-                               else { "Manage Kick →" }).clicked() {
+            if ui.small_button(if pt_br() { "Gerenciar Kick" }
+                               else { "Manage Kick" }).clicked() {
                 app.workspace.kick_selected_account = index;
                 app.workspace.accounts_section = AccountsSection::Kick;
             }
-            if ui.small_button(if pt_br() { "Gerenciar Twitch →" }
-                               else { "Manage Twitch →" }).clicked() {
+            if ui.small_button(if pt_br() { "Gerenciar Twitch" }
+                               else { "Manage Twitch" }).clicked() {
                 app.workspace.twitch_selected_account = index;
                 app.workspace.accounts_section = AccountsSection::Twitch;
             }

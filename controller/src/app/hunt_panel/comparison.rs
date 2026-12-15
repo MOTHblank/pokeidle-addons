@@ -50,7 +50,7 @@ pub(super) fn draw_atlas_context(ui:&mut egui::Ui,view:&HuntView,live:bool)->boo
                         .size(13.0).strong().color(TEXT)).truncate())
                         .on_hover_text(name);
                 });
-                ui.colored_label(color,format!("● {activity}"));
+                crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,color,RichText::new(activity).color(color));
                 let m=&view.measurements;
                 if live && m.valid_trainer{
                     ui.label(RichText::new(format!(
@@ -62,7 +62,7 @@ pub(super) fn draw_atlas_context(ui:&mut egui::Ui,view:&HuntView,live:bool)->boo
                         "{}: {}",tr("Pokémon XP/h"),format_hunt_amount(m.pokemon_xp_h)
                     )).size(11.0).color(GOOD));
                 }
-                if ui.small_button(tr("View hunt →")).clicked(){open=true;}
+                if ui.small_button(tr("View hunt")).clicked(){open=true;}
             });
         });
     open
@@ -93,7 +93,7 @@ pub(super) fn draw_atlas_outland_tier(
                 ui.label(RichText::new(tr("OUTLAND TIER"))
                     .size(10.0).strong().color(DIM));
                 ui.label(RichText::new(match active{
-                    Some(tier)=>tr_dynamic(format!("● {} active",tier_name(tier))),
+                    Some(tier)=>tr_dynamic(format!("{} active",tier_name(tier))),
                     None=>tr("Awaiting game state").to_owned()
                 }).size(11.0).strong().color(if active.is_some(){GOOD}else{WARN}));
                 let label=pending.map(|tier|
@@ -188,10 +188,10 @@ pub(super) fn draw_atlas_compare(app:&mut ControllerApp,ui:&mut egui::Ui){
                         ui.horizontal_wrapped(|ui|{
                             ui.label(RichText::new(name).strong().size(14.0).color(TEXT));
                             ui.colored_label(if *live{GOOD}else{WARN},
-                                if *live{tr("● Live")}else{tr("○ Offline / stale")});
+                                if *live{tr("Live")}else{tr("Offline / stale")});
                             let (activity,color)=atlas_combat_status(view,*live);
-                            ui.colored_label(color,format!("● {activity}"));
-                            if ui.small_button(tr("Open Atlas →")).clicked(){
+                            crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,color,RichText::new(activity).color(color));
+                            if ui.small_button(tr("Open Atlas")).clicked(){
                                 app.select_workspace_account(*index);
                                 app.workspace.hunt_subtab=HuntSubtab::Explorer;
                             }

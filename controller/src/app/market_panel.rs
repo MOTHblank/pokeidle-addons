@@ -65,7 +65,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
                 .on_hover_text(tr("Apply the current editor settings to this account")).clicked(){
                 save=true;
             }
-            if ui.small_button(tr("↓ Snatch queue"))
+            if ui.small_button(tr("Snatch queue"))
                 .on_hover_text(tr("Jump to saved offers and pending listings")).clicked(){
                 jump_to_snatch=true;
             }
@@ -212,7 +212,7 @@ pub(super) fn draw(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
 
         ui.add_space(8.0);
         ui.separator();
-        if ui.small_button(tr("Show Snatch queue ↓"))
+        if ui.small_button(tr("Show Snatch queue"))
             .on_hover_text(tr("Jump to your saved offers and new listings")).clicked(){
             jump_to_snatch=true;
         }

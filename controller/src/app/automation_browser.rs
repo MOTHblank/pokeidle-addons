@@ -229,7 +229,7 @@ pub(super) fn draw_browser_controls(
                         } else {
                             for tab in &health.tabs {
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new("●").size(9.0).color(MUTED));
+                                    super::ui_icons::show(ui,super::ui_icons::Icon::Dot,9.0,MUTED);
                                     ui.label(
                                         RichText::new(tr(&tab.kind))
                                             .size(9.0)

@@ -46,7 +46,7 @@ pub(super) fn draw_hunt_switch_action(
         if rtl { status(ui); button(ui); } else { button(ui); status(ui); }
         return false;
     }
-    ui.add_enabled(live, egui::Button::new(tr("Hunt →"))).clicked()
+    ui.add_enabled(live, egui::Button::new(tr("Hunt"))).clicked()
 }
 
 pub(super) fn request_hunt_with_feedback(
@@ -225,12 +225,12 @@ pub(super) fn atlas_pager(ui:&mut egui::Ui,page:&mut usize,count:usize,per_page:
             tr_dynamic(format!("Showing {}–{} of {}",first+1,last,count))
         }).size(11.0).strong().color(TEXT));
         ui.add_space(8.0);
-        if ui.add_enabled(*page>0,egui::Button::new(tr("← Previous")))
+        if ui.add_enabled(*page>0,egui::Button::new(tr("Previous")))
             .clicked(){*page-=1;}
         ui.label(RichText::new(format!("{} / {}",*page+1,total_pages))
             .size(10.0).color(MUTED));
         if ui.add_enabled(*page+1<total_pages,
-            egui::Button::new(tr("Next →"))).clicked(){*page+=1;}
+            egui::Button::new(tr("Next"))).clicked(){*page+=1;}
     });
     let first=*page*per_page;
     first..(first+per_page).min(count)
@@ -486,7 +486,7 @@ pub(in crate::app) fn draw_atlas_matchup(
                     .size(12.0).strong().color(TEXT))
                     .on_hover_text(tr("Type matchup assumes same-type moves; actual moves are not verified."));
                 ui.label(RichText::new(format!(
-                    "{lead_name}  ↔  {target_name}"
+                    "{lead_name}  /  {target_name}"
                 )).size(11.0).color(ACCENT));
             });
             ui.label(RichText::new(target_context).size(9.0).color(MUTED));
