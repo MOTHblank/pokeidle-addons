@@ -42,7 +42,7 @@ impl Schedule {
         else if now<self.battle {Phase::Preparation}
         else if now<self.broadcast {Phase::Portal}
         else if now>=self.ends {Phase::End}
-        else if battle_end.is_some_and(|end|now>=end) || result_known {Phase::Result}
+        else if battle_end.map_or(result_known, |end|now>=end) {Phase::Result}
         else {Phase::Battle}
     }
 }
@@ -173,6 +173,8 @@ mod tests{
         assert_eq!(s.phase(s.closes,None,false),Phase::Preparation);
         assert_eq!(s.phase(s.battle,None,false),Phase::Portal);
         assert_eq!(s.phase(s.ends,None,false),Phase::End);
+        assert_eq!(s.phase(s.broadcast,Some(s.broadcast+1000),true),Phase::Battle);
+        assert_eq!(s.phase(s.broadcast+1000,Some(s.broadcast+1000),true),Phase::Result);
         assert!(Schedule::from_id("gx-2026-12-15").is_none());
         assert!(Schedule::from_id("gx-2026-02-30").is_none());
     }
