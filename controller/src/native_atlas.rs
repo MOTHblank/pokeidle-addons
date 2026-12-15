@@ -754,7 +754,40 @@ fn bonus(view:&HuntView, trainer:bool)->f64 {
           else {b.shop_pokemon_xp_multiplier.max(1.0)})
         *b.delayed_xp_multiplier.max(1.0)
         *(if b.sacrifice_xp_active {1.2} else {1.0})
+        *(if b.shiny_sacrifice_active {1.2} else {1.0})
         *(1.0+(if trainer{b.trainer_event_pct}else{b.pokemon_event_pct})/100.0)
+}
+/// Continuous projection across catch-up thresholds; the server rounds each
+/// individual reward, so multi-kill forecasts are approximate.
+fn projected_xp(view:&HuntView,raw:f64)->(f64,f64) {
+    let tr=bonus(view,true);
+    let pk=bonus(view,false);
+    let b=&view.bonuses;
+    let m=b.delayed_xp_multiplier.max(1.0);
+    let (Some(target),Some(level),Some(xp))=(b.delayed_xp_target,view.trainer_level,view.trainer_xp)
+        else{return (raw*tr,raw*pk)};
+    if m<=1.0 || level>=target || raw<=0.0 {return (raw*tr,raw*pk)}
+    let xp_at=|n:u32| {
+        let l=f64::from(n);
+        if n<=1 {0.0} else {((50.0/3.0)*(l*l*l-6.0*l*l+17.0*l-12.0)).round()}
+    };
+    let tr_base=tr/m;
+    let pk_base=pk/m;
+    let mut remaining=raw;
+    let mut current=xp as f64;
+    let mut earned_tr=0.0;
+    let mut earned_pk=0.0;
+    for (factor,limit) in [(500.0,target.min(3000)),(10.0,target)] {
+        if (factor==500.0 && level>=3000) || remaining<=0.0 {continue}
+        let available=(xp_at(limit)-current).max(0.0);
+        let used=remaining.min(available/(tr_base*factor));
+        let gain=used*tr_base*factor;
+        earned_tr+=gain;
+        earned_pk+=used*pk_base*factor;
+        current+=gain;
+        remaining=(remaining-used).max(0.0);
+    }
+    (earned_tr+remaining*tr_base,earned_pk+remaining*pk_base)
 }
 fn gym_damage_multiplier(view:&HuntView,mon:&PokemonInfo,player:&ReferenceSpecies)->f64 {
     let types=if mon.types.is_empty(){&player.types}else{&mon.types};
@@ -864,16 +897,20 @@ pub fn estimate_with_aoe(
         view.bicycle_factor.unwrap_or(1.0),learned_map)?;
     let kills_h=pace.kills_h;
     let loot_pct=(if view.bonuses.guild_known {view.bonuses.guild_pct} else {0.0})
-        + view.bonuses.extra_loot_pct + view.bonuses.raid_farm_pct;
+        + view.bonuses.extra_loot_pct + view.bonuses.raid_farm_pct
+        + if view.bonuses.shiny_sacrifice_active {10.0} else {0.0};
     let combat_gold_h=gross_gold_per_kill(hunt.level,loot_pct)*kills_h;
+    let xp=base_xp(hunt.level);
+    let (trainer_xp_h,pokemon_xp_h)=projected_xp(view,xp*kills_h);
+    let (trainer_xp_per_kill,pokemon_xp_per_kill)=projected_xp(view,xp);
     Some(Forecast {
         kills_h,
-        trainer_xp_h:base_xp(hunt.level)*kills_h*bonus(view,true),
-        pokemon_xp_h:base_xp(hunt.level)*kills_h*bonus(view,false),
+        trainer_xp_h,
+        pokemon_xp_h,
         gold_h:combat_gold_h,
         combat_gold_h,
-        trainer_xp_per_kill:base_xp(hunt.level)*bonus(view,true),
-        pokemon_xp_per_kill:base_xp(hunt.level)*bonus(view,false),
+        trainer_xp_per_kill,
+        pokemon_xp_per_kill,
         seconds_per_kill:pace.seconds_per_kill,
         combat_seconds_per_kill:pace.combat_seconds_per_kill,
         dead_time_seconds_per_kill:pace.dead_time_seconds_per_kill,
@@ -1253,6 +1290,21 @@ mod tests {
         view.bonuses.trainer_event_pct=100.0;
         let forecast=estimate(&view,&hunt,&data).unwrap();
         assert!(forecast.trainer_xp_h>forecast.pokemon_xp_h);
+    }
+    #[test]
+    fn catch_up_forecast_splits_xp_at_target_and_uses_server_bonus_once() {
+        let mut view=HuntView::default();
+        view.trainer_level=Some(2);
+        view.trainer_xp=Some(99);
+        view.bonuses.delayed_xp_target=Some(3);
+        view.bonuses.delayed_xp_multiplier=500.0;
+        let (tr,pk)=projected_xp(&view,1.0);
+        assert!((tr-101.798).abs()<1e-9);
+        assert!((pk-tr).abs()<1e-9);
+        view.bonuses.shiny_sacrifice_active=true;
+        view.bonuses.authoritative_trainer_xp_multiplier=Some(600.0);
+        assert_eq!(bonus(&view,true),600.0);
+        assert_eq!(bonus(&view,false),600.0);
     }
     #[test]
     fn vip_and_timed_guild_xp_boosts_stack_for_both_xp_streams(){

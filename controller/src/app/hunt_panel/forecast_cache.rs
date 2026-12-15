@@ -37,11 +37,11 @@ pub(in crate::app) struct EstimateCache {
     pub(super) account: Option<usize>,
     pub(super) catalog_ptr: usize,
     pub(super) reference_ptr: usize,
-    pub(super) active_signature: Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>)>,
+    pub(super) active_signature: Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>,(bool,bool,bool))>,
     pub(super) active_species_id: Option<u64>,
     pub(super) active_max_hp: Option<u64>,
     /// Forecast-relevant XP/gold modifiers only; movement and AoE are explicit keys.
-    pub(super) bonus_signature: [u64;16],
+    pub(super) bonus_signature: [u64;19],
     pub(super) bicycle_factor_bits:u64,
     pub(super) aoe_enabled:bool,
     pub(super) seasonal_type:Option<String>,
@@ -78,7 +78,7 @@ impl EstimateCache {
         let active_signature=view.active_pokemon.as_ref().map(|p|
             (p.id,p.level,p.quality.map(f64::to_bits),p.potency,p.ivs,p.shiny,
                 p.tm_aoe,p.battle_stats.map(|stats|stats.map(f64::to_bits)),
-                p.tm_elemental.clone(),p.types.clone()));
+                p.tm_elemental.clone(),p.types.clone(),(p.starter,p.tm_fisico,p.zmove_inicial)));
         let b=&view.bonuses;
         let bonus_signature=[
             b.vip_active as u64,b.guild_boost_active as u64,
@@ -91,6 +91,9 @@ impl EstimateCache {
             b.authoritative_trainer_xp_multiplier.map(f64::to_bits).unwrap_or(0),
             b.authoritative_pokemon_xp_multiplier.map(f64::to_bits).unwrap_or(0),
             b.raid_farm_pct.to_bits(),
+            b.shiny_sacrifice_active as u64,
+            b.delayed_xp_target.unwrap_or(0) as u64,
+            if b.delayed_xp_multiplier>1.0 {view.trainer_xp.unwrap_or(0)}else{0},
         ];
         let bicycle_factor_bits=view.bicycle_factor.unwrap_or(1.0).to_bits();
         let seasonal_type=view.seasonal_type.clone();

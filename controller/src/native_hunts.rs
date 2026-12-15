@@ -137,6 +137,8 @@ pub struct PokemonInfo {
     /// AoE TM reaches multiple wild Pokémon in the hunt's 11×11 tile square.
     pub tm_aoe: bool,
     pub tm_elemental: Option<String>,
+    pub tm_fisico: bool,
+    pub zmove_inicial: bool,
 }
 #[derive(Clone, Debug, Default)]
 pub struct WildInfo {
@@ -174,6 +176,9 @@ pub struct HuntBonuses {
     pub shop_trainer_xp_multiplier: f64,
     pub shop_pokemon_xp_multiplier: f64,
     pub delayed_xp_multiplier: f64,
+    /// Zero is an explicitly cleared boost; None denotes unknown state.
+    pub delayed_xp_target: Option<u32>,
+    pub shiny_sacrifice_active: bool,
     /// Timed Twitch/Kick capture and shiny redemptions currently active.
     pub live_capture_multiplier: f64,
     pub live_shiny_multiplier: f64,
@@ -657,6 +662,10 @@ impl HuntIntel {
         self.view.vip_until=None;
         self.view.bonuses.vip_known=false;
         self.view.bonuses.vip_active=false;
+        self.view.bonuses.delayed_xp_target=None;
+        self.view.bonuses.delayed_xp_multiplier=1.0;
+        self.view.bonuses.shiny_sacrifice_active=false;
+        self.bonus_xp=None;
         self.view.pending_outland_tier=None;
         self.pending_outland_at=None;
         self.view.outland_tier=None;
@@ -808,6 +817,12 @@ impl HuntIntel {
             existing.tm_aoe = v.as_bool()==Some(true) || v.as_u64()==Some(1)
                 || v.as_str()==Some("true");
         }
+        if let Some(v) = value.get("tmFisico") {
+            existing.tm_fisico = v.as_bool()==Some(true);
+        }
+        if let Some(v) = value.get("zmoveInicial") {
+            existing.zmove_inicial = v.as_bool()==Some(true);
+        }
         if let Some(v) = value.get("tmElemental") {
             existing.tm_elemental = v.as_str().map(str::to_owned)
                 .or_else(||v.as_u64().map(|n|n.to_string()));
@@ -864,6 +879,9 @@ impl HuntIntel {
         }
     }
     fn refresh_timed_xp_bonuses(&mut self,now:Instant) {
+        let level=self.view.trainer_level.unwrap_or(0);
+        self.view.bonuses.delayed_xp_multiplier=catch_up_multiplier(
+            self.view.bonuses.delayed_xp_target,level);
         let clock=self.xp_clock(now);
         self.view.bonuses.vip_active=match self.vip_flag {
             Some(false)=>false,
@@ -881,6 +899,10 @@ impl HuntIntel {
             .and_then(|s|s.get("ate"))
             .and_then(Value::as_u64)
             .is_some_and(|until|until>clock);
+        self.view.bonuses.shiny_sacrifice_active=self.view.automation.as_ref()
+            .and_then(|a|a.get("sacrificioShiny"))
+            .is_some_and(|s|s.get("v").and_then(Value::as_u64)==Some(2)
+                && s.get("ate").and_then(Value::as_u64).is_some_and(|until|until>clock));
         for (key,dest) in [
             ("xp",&mut self.view.bonuses.shop_trainer_xp_multiplier),
             ("pokexp",&mut self.view.bonuses.shop_pokemon_xp_multiplier)
@@ -909,8 +931,10 @@ impl HuntIntel {
                     .filter(|n|n.is_finite()&&*n>0.0&&*n<=1000.0).unwrap_or(1.0);
                 let all_tr=parts.iter().map(|p|factor(p,"tr")).product::<f64>();
                 let all_pk=parts.iter().map(|p|factor(p,"pk")).product::<f64>();
-                let reported_tr=factor(raw,"tr");
-                let reported_pk=factor(raw,"pk");
+                let total=|key:&str|raw.get(key).and_then(Value::as_f64)
+                    .filter(|n|n.is_finite()&&*n>0.0).unwrap_or(1.0);
+                let reported_tr=total("tr");
+                let reported_pk=total("pk");
                 let rem_tr=if all_tr>0.0 {reported_tr/all_tr}else{1.0};
                 let rem_pk=if all_pk>0.0 {reported_pk/all_pk}else{1.0};
                 let mut current_tr=rem_tr;
@@ -919,14 +943,21 @@ impl HuntIntel {
                     let active=part.get("ate").and_then(Value::as_u64)
                         .is_none_or(|until|until==0||until>clock);
                     if active {
-                        current_tr*=factor(part,"tr");
-                        current_pk*=factor(part,"pk");
+                        if part.get("id").and_then(Value::as_str)==Some("atrasados")
+                            && self.view.bonuses.delayed_xp_target.is_some() && level>0 {
+                            let m=self.view.bonuses.delayed_xp_multiplier;
+                            current_tr*=m;
+                            current_pk*=m;
+                        } else {
+                            current_tr*=factor(part,"tr");
+                            current_pk*=factor(part,"pk");
+                        }
                     }
                 }
-                if current_tr.is_finite()&&current_tr>0.0&&current_tr<=1000.0 {
+                if current_tr.is_finite()&&current_tr>0.0 {
                     auth_tr=Some(current_tr);
                 }
-                if current_pk.is_finite()&&current_pk>0.0&&current_pk<=1000.0 {
+                if current_pk.is_finite()&&current_pk>0.0 {
                     auth_pk=Some(current_pk);
                 }
             }
@@ -1131,6 +1162,13 @@ impl HuntIntel {
 
         if let Some(raw)=state.get("bonusXp") {
             self.bonus_xp=raw.is_object().then(||raw.clone());
+            if let Some(parts)=raw.get("partes").and_then(Value::as_array) {
+                if let Some(target)=parts.iter().find(|p|p.get("id").and_then(Value::as_str)==Some("atrasados"))
+                    .and_then(|p|p.get("alvo")).and_then(Value::as_u64)
+                    .and_then(|n|u32::try_from(n).ok()) {
+                    self.view.bonuses.delayed_xp_target=Some(target);
+                }
+            }
         }
         let direct_raid=state.get("raidFarmPct")
             .or_else(||state.get("bonusRaidFarmPct"))
@@ -1327,12 +1365,8 @@ impl HuntIntel {
                 self.view.bonuses.vip_known=true;
             }
             if let Some(late)=shop.get("atrasados"){
-                let mult=late.get("mult").and_then(Value::as_f64).unwrap_or(1.0);
-                let target=late.get("alvo").and_then(Value::as_u64).unwrap_or(0);
-                let level=self.view.trainer_level.unwrap_or(0);
-                self.view.bonuses.delayed_xp_multiplier=if mult.is_finite()
-                    && mult>1.0&&level>0&&(level as u64)<target {mult}
-                    else {1.0};
+                self.view.bonuses.delayed_xp_target=Some(late.get("alvo")
+                    .and_then(Value::as_u64).and_then(|n|u32::try_from(n).ok()).unwrap_or(0));
             }
         }
         if let Some(kick)=state.get("kick"){
@@ -1776,6 +1810,11 @@ impl HuntIntel {
 
 /// Exact unboosted level XP formula used by PokéIdle. Trainer and Pokémon
 /// rewards use separate multipliers, not the sum of the two channels.
+/// Upstream shared/boost-atrasados.mjs, v1.542.6.
+pub(crate) fn catch_up_multiplier(target:Option<u32>,level:u32)->f64 {
+    if level==0 || !target.is_some_and(|n|level<n) {1.0}
+    else if level<3000 {500.0} else {10.0}
+}
 pub fn base_xp(level: u32) -> f64 {
     let n = level as f64;
     if level <= 150 { (0.6 * n * n).floor() + 8.0 }
@@ -1907,6 +1946,32 @@ mod tests {
         assert!(lead.tm_aoe);
         assert_eq!(lead.tm_elemental.as_deref(),Some("FIRE"));
         assert_eq!(lead.battle_stats.unwrap()[3],300.0);
+    }
+    #[test]
+    fn catch_up_and_shiny_sacrifice_follow_partial_state_and_expiry() {
+        let mut intel=HuntIntel::new();
+        let now=Instant::now();
+        intel.ingest_value(&json!({"t":"welcome","estado":{
+            "level":2999,"servidorAgora":1000,"loja":{"atrasados":{"alvo":4000}},
+            "automation":{"sacrificioShiny":{"v":2,"ate":2000}},
+            "bonusXp":{"tr":1500,"pk":1500,"partes":[
+                {"id":"atrasados","tr":500,"pk":500,"alvo":4000},
+                {"id":"other","tr":3,"pk":3}
+            ]}
+        }}),now);
+        assert_eq!(intel.view.bonuses.delayed_xp_multiplier,500.0);
+        assert_eq!(intel.view.bonuses.authoritative_trainer_xp_multiplier,Some(1500.0));
+        assert!(intel.view.bonuses.shiny_sacrifice_active);
+        intel.ingest_value(&json!({"t":"estado","estado":{"level":3000}}),now);
+        assert_eq!(intel.view.bonuses.delayed_xp_multiplier,10.0);
+        assert_eq!(intel.view.bonuses.authoritative_trainer_xp_multiplier,Some(30.0));
+        intel.refresh_timed_xp_bonuses(now+Duration::from_secs(2));
+        assert!(!intel.view.bonuses.shiny_sacrifice_active);
+        intel.ingest_value(&json!({"t":"estado","estado":{"level":4000}}),now);
+        assert_eq!(intel.view.bonuses.delayed_xp_multiplier,1.0);
+        assert_eq!(intel.view.bonuses.authoritative_trainer_xp_multiplier,Some(3.0));
+        intel.ingest_value(&json!({"t":"estado","estado":{"loja":{"atrasados":null}}}),now);
+        assert_eq!(intel.view.bonuses.delayed_xp_target,Some(0));
     }
     #[test]
     fn sacrifice_xp_boost_tracks_partial_states_and_server_expiry() {

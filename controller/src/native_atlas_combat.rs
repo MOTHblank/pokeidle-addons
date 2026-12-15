@@ -252,9 +252,22 @@ fn paced_kill(
 fn kills_per_hour(pace:PacedKill)->f64 {
     3600.0/pace.total_s.max(0.001)
 }
-fn aoe_kills_per_hour(pace:PacedKill)->f64 {
+fn aoe_kills_per_hour_with_cap(pace:PacedKill,cap:f64)->f64 {
     kills_per_hour(pace)
-        .min(3600.0*MAX_AOE_ENGAGED/pace.combat_s.max(0.001))
+        .min(3600.0*cap/pace.combat_s.max(0.001))
+}
+#[cfg(test)]
+fn aoe_kills_per_hour(pace:PacedKill)->f64 {
+    aoe_kills_per_hour_with_cap(pace,MAX_AOE_ENGAGED)
+}
+fn elemental_tm_parameters(mon:&PokemonInfo)->(f64,usize,usize) {
+    let power=if mon.zmove_inicial {1400.0}else{2800.0};
+    if mon.tm_fisico {(power,1,2)}else{(power,3,4)}
+}
+fn aoe_target_cap(mon:&PokemonInfo)->f64 {
+    // User opt-in remains required. Without the full AoE TM, model
+    // the starter's innate two-target ability.
+    if mon.starter && !mon.tm_aoe {2.0}else{MAX_AOE_ENGAGED}
 }
 
 /// Pure forecast, no observed-kill calibration: comparable full-wave conditions
@@ -309,12 +322,13 @@ pub(super) fn simulate(
                 cooldown_s:skill_cooldown_ms(mv.cooldown,player.base[5],mon)/1000.0,
             });
         }
-        // Z-Move is a permanent 2800-power SPECIAL TM with a 60s base cooldown.
+        // Elemental TM category and starter half-power are server-defined.
         if let Some(element)=mon.tm_elemental.as_deref().filter(|kind|
             player.types.iter().any(|t|t.as_str()==*kind)) {
+            let (power,atk_index,def_index)=elemental_tm_parameters(mon);
             attacks.push(Attack{
-                damage:move_damage(r,mon.level,2800.0,stats[3],
-                    wild_stat(foe.base[4],hunt.level,16.0),
+                damage:move_damage(r,mon.level,power,stats[atk_index],
+                    wild_stat(foe.base[def_index],hunt.level,16.0),
                     element,&player.types,foe,outgoing_mult),
                 cooldown_s:skill_cooldown_ms(60_000.0,player.base[5],mon)/1000.0,
             });
@@ -362,24 +376,30 @@ pub(super) fn simulate(
     let mut selected_uncertainty=pacing.uncertainty;
     let mut kills_h=solo_kills_h;
     // Keep the controller's existing explicit AoE/TM scenario semantics.
-    // Pacing may switch to sAoe, but the combat model remains controller-owned:
-    // no /hunt fixed "2 targets per attack" assumption is introduced here.
+    // Full AoE uses the existing map baseline; innate starter AoE has
+    // a separate two-target combat ceiling.
     let aoe=aoe_enabled;
+    let cap=aoe_target_cap(mon);
     let mut engaged=1.0;
     if aoe_enabled {
         // AoE keeps its own authoritative one-shot map baseline (clamped by
         // the pacing resolver so sampling noise cannot make sAoe slower than s).
         // Combat still interacts with dead time through the same curve; the
         // existing engagement model remains the simultaneous-target ceiling.
-        let aoe_pace=paced_kill(&samples,gap_s,pacing.aoe_seconds_per_kill,walk_pace_factor)?;
-        let candidate=aoe_kills_per_hour(aoe_pace);
+        // No measured starter-only map baseline exists: conservatively
+        // interpolate between the solo and full AoE baselines.
+        let blend=if cap==2.0 {1.0/(MAX_AOE_ENGAGED-1.0)}else{1.0};
+        let aoe_baseline=pacing.base_seconds_per_kill
+            +(pacing.aoe_seconds_per_kill-pacing.base_seconds_per_kill)*blend;
+        let aoe_pace=paced_kill(&samples,gap_s,aoe_baseline,walk_pace_factor)?;
+        let candidate=aoe_kills_per_hour_with_cap(aoe_pace,cap);
         if candidate>kills_h {
             kills_h=candidate;
             selected_pace=aoe_pace;
-            selected_baseline=pacing.aoe_seconds_per_kill;
-            selected_uncertainty=pacing.aoe_uncertainty;
+            selected_baseline=aoe_baseline;
+            selected_uncertainty=if cap==2.0 {pacing.uncertainty}else{pacing.aoe_uncertainty};
         }
-        engaged=(1.0+kills_h*selected_pace.combat_s/3600.0).min(MAX_AOE_ENGAGED);
+        engaged=(1.0+kills_h*selected_pace.combat_s/3600.0).min(cap);
     }
     let own_hp=mon.max_hp.filter(|hp|*hp>0).map(|hp|hp as f64)
         .unwrap_or_else(||(stats[0]*12.0).round().max(24.0));
@@ -421,6 +441,20 @@ pub(super) fn simulate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn starter_and_physical_tm_parameters_and_aoe_limit() {
+        let mut mon=PokemonInfo::default();
+        assert_eq!(elemental_tm_parameters(&mon),(2800.0,3,4));
+        mon.starter=true;
+        mon.zmove_inicial=true;
+        mon.tm_fisico=true;
+        assert_eq!(elemental_tm_parameters(&mon),(1400.0,1,2));
+        assert_eq!(aoe_target_cap(&mon),2.0);
+        mon.tm_aoe=true;
+        assert_eq!(aoe_target_cap(&mon),MAX_AOE_ENGAGED);
+        mon.zmove_inicial=false;
+        assert_eq!(elemental_tm_parameters(&mon),(2800.0,1,2));
+    }
     #[test]
     fn seasonal_day_matches_upstream_attack_defense_hp_rule() {
         let fire=vec!["FIRE".to_owned()];

@@ -91,6 +91,9 @@ pub(super) fn xp_bonus_summary(b:&native_hunts::HuntBonuses)->String {
     let altar=if b.sacrifice_xp_active {
         format!(" · {} ×1.2",tr("Sacrifice boost"))
     } else {String::new()};
+    let shiny=if b.shiny_sacrifice_active {
+        format!(" · {} ×1.2 / +10%",tr("Shiny sacrifice boost"))
+    }else{String::new()};
     let authoritative=match (
         b.authoritative_trainer_xp_multiplier,
         b.authoritative_pokemon_xp_multiplier
@@ -102,10 +105,10 @@ pub(super) fn xp_bonus_summary(b:&native_hunts::HuntBonuses)->String {
     let raid=if b.raid_farm_pct>0.0 {
         format!(" · {} +{:.1}%",tr("Raid farm"),b.raid_farm_pct)
     } else {String::new()};
-    format!("Twitch {} · {} {} · VIP {}{}{}{}",
+    format!("Twitch {} · {} {} · VIP {}{}{}{}{}",
         known_percent(b.twitch_pct,b.twitch_known),
         tr("Guild boost"),known_boost(b.guild_boost_active,b.guild_boost_known,1.1),
-        known_boost(b.vip_active,b.vip_known,1.5),altar,authoritative,raid)
+        known_boost(b.vip_active,b.vip_known,1.5),altar,shiny,authoritative,raid)
 }
 #[derive(Clone,Copy,PartialEq,Eq,Debug)]
 pub(super) enum AtlasAoeCue { NoLead, SingleTarget, Enabled }
