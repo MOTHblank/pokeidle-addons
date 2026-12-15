@@ -580,7 +580,9 @@ pub(super) fn atlas_filters_panel(
                         tr("Fastest kills")).clicked(){
                         f.sort=AtlasSort::Kills;f.ascending=false;*page=0;
                     }
-                    if ui.small_button(if f.ascending{"↑"}else{"↓"})
+                    if crate::app::ui_icons::button(ui,
+                        if f.ascending{crate::app::ui_icons::Icon::Up}else{crate::app::ui_icons::Icon::Down},
+                        true,egui::vec2(20.0,20.0),12.0)
                         .on_hover_text(if f.ascending{tr("Ascending sort")}
                             else{tr("Descending sort")}).clicked(){
                         f.ascending=!f.ascending;*page=0;
@@ -749,7 +751,8 @@ pub(super) fn draw_atlas_species(
                                 row.destinations.first().map(|d|d.hunt.level).unwrap_or(0)))
                                 .size(10.0).color(DIM));
                             if row.owned{
-                                ui.colored_label(GOOD,tr("● In depot"));
+                                crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,GOOD,
+                                    RichText::new(tr("In depot")).color(GOOD));
                             }
                         });
                         ui.horizontal_wrapped(|ui|{

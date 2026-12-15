@@ -8,8 +8,8 @@ pub(super) fn status_chip(ui: &mut egui::Ui, name: &str, state: &str, good: bool
         tr("Waiting for login"),
     ].contains(&state);
     let color = if good { GOOD } else if waiting { WARN } else { DIM };
-    ui.label(
-        RichText::new(format!("● {}: {}", tr(name), tr(state)))
+    super::ui_icons::label(ui,super::ui_icons::Icon::Dot,10.0,color,
+        RichText::new(format!("{}: {}", tr(name), tr(state)))
             .size(10.0)
             .color(color),
     )
@@ -50,8 +50,8 @@ pub(super) fn status_badge(ui: &mut egui::Ui, health: &Health, running: bool) {
         ("ERROR", BAD)
     };
 
-    let response = ui.label(
-        RichText::new(format!("● {}", tr(label)))
+    let response = super::ui_icons::label(ui,super::ui_icons::Icon::Dot,12.0,color,
+        RichText::new(tr(label))
             .size(12.0)
             .strong()
             .color(color),

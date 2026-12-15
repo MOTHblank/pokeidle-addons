@@ -56,8 +56,8 @@ pub(super) fn automation_badge(ui: &mut egui::Ui, label: &str, value: &str, good
         .inner_margin(Margin::symmetric(9, 6))
         .show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("● {}", tr(label)))
+                super::ui_icons::label(ui,super::ui_icons::Icon::Dot,9.0,if good {GOOD}else{MUTED},
+                    RichText::new(tr(label))
                         .size(9.0)
                         .strong()
                         .color(if good { GOOD } else { MUTED }),

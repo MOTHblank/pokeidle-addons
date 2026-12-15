@@ -369,8 +369,8 @@ fn draw_boss_selector(
                         {
                             ui.label(
                                 RichText::new(format!(
-                                    "~{} ◇ / {}",
-                                    format_gems(val.expected_gems),
+                                    "~{} {} / {}",
+                                    format_gems(val.expected_gems),tr("Gems"),
                                     tr("try"),
                                 ))
                                 .size(9.0)
@@ -519,15 +519,15 @@ fn draw_boss_details(
                         resource_chip(ui, &format!("{}: …", tr("Est. value / attempt")));
                     } else if let Some(val) = attempt_value.as_ref().filter(|v| v.priced_drops > 0) {
                         resource_chip(ui, &format!(
-                            "{}: ~{} ◇",
+                            "{}: ~{} {}",
                             tr("Est. value / attempt"),
-                            format_gems(val.expected_gems),
+                            format_gems(val.expected_gems),tr("Gems"),
                         ));
                         if attempts > 0 {
                             resource_chip(ui, &format!(
-                                "{}: ~{} ◇",
+                                "{}: ~{} {}",
                                 tr("Total est. value"),
-                                format_gems(val.expected_gems * attempts as f64),
+                                format_gems(val.expected_gems * attempts as f64),tr("Gems"),
                             ));
                         }
                     } else {
@@ -551,7 +551,7 @@ fn draw_boss_details(
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tr("Today's drops")).size(10.0).strong().color(TEXT));
                     ui.label(
-                        RichText::new(format!("({})", tr("7d RMT ◇ avg")))
+                        RichText::new(format!("({})", tr("7d RMT gems avg")))
                             .size(9.0)
                             .color(DIM),
                     );
@@ -575,16 +575,16 @@ fn draw_boss_details(
                     {
                         if let Some(eq) = drop.expected_quantity() {
                             format!(
-                                "{} ◇  (+{} ◇/{})",
-                                format_gems(avg_gems),
-                                format_gems(eq * avg_gems),
+                                "{} {} (+{} {}/{})",
+                                format_gems(avg_gems),tr("Gems"),
+                                format_gems(eq * avg_gems),tr("Gems"),
                                 tr("try"),
                             )
                         } else {
-                            format!("{} ◇", format_gems(avg_gems))
+                            format!("{} {}",format_gems(avg_gems),tr("Gems"))
                         }
                     } else {
-                        tr("No ◇ sales (7d)").to_owned()
+                        tr("No gem sales (7d)").to_owned()
                     };
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(item_name).size(10.0).color(TEXT));

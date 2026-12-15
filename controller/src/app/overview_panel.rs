@@ -1,6 +1,7 @@
 //! Native account overview, live summaries and session history presentation.
 use super::*;
 use crate::native_boss::{BossEntry, BossView};
+use super::ui_icons::{self,Icon};
 
 // One coherent per-account sample is shared by the overview totals, status
 // projection and card widgets. Without this, a four-account dashboard clones
@@ -87,17 +88,17 @@ pub(super) fn collect_overview_totals(
 
 pub(super) fn draw_overview_totals(ui: &mut egui::Ui, totals: &OverviewTotals) {
     let entries = [
-        ("✧", "XP/h total", if totals.xp_samples > 0 {
+        (Icon::Spark, "XP/h total", if totals.xp_samples > 0 {
             format_hunt_amount(totals.xp_h)
         } else { "—".into() }, ACCENT),
-        ("◈", "Gold/h total", if totals.gold_samples > 0 {
+        (Icon::DiamondOutline, "Gold/h total", if totals.gold_samples > 0 {
             format_hunt_amount(totals.gold_h)
         } else { "—".into() }, WARN),
-        ("●", "Online accounts", format!("{}/4", totals.online), GOOD),
-        ("◆", "Live gold", if totals.gold_balances > 0 {
+        (Icon::Dot, "Online accounts", format!("{}/4", totals.online), GOOD),
+        (Icon::Diamond, "Live gold", if totals.gold_balances > 0 {
             format_number(totals.gold)
         } else { "—".into() }, WARN),
-        ("◇", "Live gems", if totals.gem_balances > 0 {
+        (Icon::DiamondOutline, "Live gems", if totals.gem_balances > 0 {
             format_number(totals.gems)
         } else { "—".into() }, ACCENT),
     ];
@@ -118,7 +119,7 @@ pub(super) fn draw_overview_totals(ui: &mut egui::Ui, totals: &OverviewTotals) {
                             .show(ui, |ui| {
                                 ui.set_width((tile_width - 20.0).max(70.0));
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(*symbol).size(15.0).color(*color));
+                                    ui_icons::show(ui,*symbol,15.0,*color);
                                     ui.add(egui::Label::new(
                                         RichText::new(tr(label)).size(10.0).color(MUTED)
                                     ).truncate());
@@ -385,7 +386,8 @@ pub(super) fn draw_overview_card(
                     } else { &health.hunt };
                     (tr("Current hunt"), hunt)
                 };
-                ui.label(RichText::new(format!("⌖ {}: {}", activity_label,
+                ui_icons::label(ui,Icon::Crosshair,12.0,MUTED,
+                    RichText::new(format!("{}: {}", activity_label,
                     compact_text(activity_name, 36))).size(10.0).color(MUTED))
                     .on_hover_text(activity_name);
                 // Native fields are Option-valued; an unreceived balance
@@ -403,10 +405,10 @@ pub(super) fn draw_overview_card(
                 let suffix = if cached_native && !verified {
                     " · último dado"
                 } else { "" };
-                ui.label(RichText::new(format!("◆ {}: {}{}",
+                ui_icons::label(ui,Icon::Diamond,12.0,WARN,RichText::new(format!("{}: {}{}",
                     tr("Gold"), gold.map(format_number).unwrap_or_else(|| "—".into()), suffix))
                     .size(10.0).color(WARN));
-                ui.label(RichText::new(format!("◇ {}: {}{}",
+                ui_icons::label(ui,Icon::DiamondOutline,12.0,ACCENT,RichText::new(format!("{}: {}{}",
                     tr("Gems"), gems.map(format_number).unwrap_or_else(|| "—".into()), suffix))
                     .size(10.0).color(ACCENT));
             });
@@ -697,8 +699,7 @@ fn overview_resource_tile(app: &mut ControllerApp, ui: &mut egui::Ui,
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !app.visuals.show(ui, kind, selected, None, 23.0) {
-                        ui.label(RichText::new(if selected == 0 { "×" } else { "◆" })
-                            .size(15.0).color(ACCENT));
+                        ui_icons::show(ui,if selected==0{Icon::Cross}else{Icon::Diamond},15.0,ACCENT);
                     }
                 });
             });
@@ -825,9 +826,10 @@ fn overview_combat_image(
                         Color32::WHITE);
                 }
             } else {
-                ui.add_sized([OVERVIEW_POKEMON_SPRITE_SIZE; 2], egui::Label::new(
-                    RichText::new(if opponent { "◇" } else { "◈" })
-                        .size(26.0).color(if opponent { WARN } else { ACCENT })));
+                let (slot,_)=ui.allocate_exact_size(
+                    egui::vec2(OVERVIEW_POKEMON_SPRITE_SIZE,OVERVIEW_POKEMON_SPRITE_SIZE),egui::Sense::hover());
+                ui_icons::paint(ui,egui::Rect::from_center_size(slot.center(),egui::vec2(26.0,26.0)),
+                    if opponent{Icon::DiamondOutline}else{Icon::Diamond},if opponent{WARN}else{ACCENT});
             }
         });
 }
@@ -905,7 +907,11 @@ fn draw_overview_team_menu(
         }
     }
     let queued=app.workspace.party_move_queued[index];
-    let trigger=ui.button(RichText::new(format!("{} ▾",tr("Your Pokémon"))).size(10.0).color(DIM));
+    // Reserve a few spaces for the painted disclosure chevron.
+    let trigger=ui.button(RichText::new(format!("{}     ",tr("Your Pokémon"))).size(10.0).color(DIM));
+    ui_icons::paint(ui,egui::Rect::from_center_size(
+        egui::pos2(trigger.rect.right()-8.0,trigger.rect.center().y),egui::vec2(9.0,9.0)),
+        Icon::Chevron,DIM);
     egui::Popup::menu(&trigger)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
@@ -969,18 +975,26 @@ fn draw_overview_team_menu(
                 let pending=pending_id==Some(pokemon.id);
                 let usable=overview_team_member_usable(view,pokemon);
                 let can_switch=fresh && pending_id.is_none() && !waiting && !active && usable;
-                let label=format!("{}{}{}{} · Lv. {}",
-                    if active {"● "} else {""},
-                    if pending {"… "} else {""},
-                    if pokemon.shiny {"★ "} else {""},
+                let label=format!("{}{} · Lv. {}",
+                    if pending {"... "} else {""},
                     compact_text(&pokemon.name,20),pokemon.level);
                 let row=ui.push_id((index,pokemon.id),|ui| {
                     ui.horizontal(|ui| {
                         let grip=ui.add_enabled(can_reorder,
-                            egui::Button::new(RichText::new(format!("{} ⋮⋮",position+1)).size(12.0))
-                                .min_size(egui::vec2(38.0,30.0)).sense(egui::Sense::drag()))
+                            egui::Button::new("").min_size(egui::vec2(38.0,30.0))
+                                .sense(egui::Sense::drag()))
                             .on_hover_text(tr("Drag to swap party positions"))
                             .on_hover_cursor(egui::CursorIcon::Grab);
+                        let grip_color=if can_reorder {
+                            ui.style().interact(&grip).fg_stroke.color
+                        } else {DIM};
+                        ui.painter().text(
+                            egui::pos2(grip.rect.left()+10.0,grip.rect.center().y),
+                            egui::Align2::CENTER_CENTER,format!("{}",position+1),
+                            FontId::proportional(12.0),grip_color);
+                        ui_icons::paint(ui,egui::Rect::from_center_size(
+                            egui::pos2(grip.rect.right()-10.0,grip.rect.center().y),
+                            egui::vec2(15.0,15.0)),Icon::Grip,grip_color);
                         if can_reorder {
                             if let Some(slot)=pokemon.slot {
                                 grip.dnd_set_drag_payload(PartyDrag{account:index,pokemon_id:pokemon.id,slot});
@@ -989,23 +1003,32 @@ fn draw_overview_team_menu(
                         let dragging=egui::DragAndDrop::payload::<PartyDrag>(ui.ctx()).is_some();
                         let mut text=RichText::new(label).size(11.0);
                         if active {text=text.color(GOOD).strong();}
+                        // Keep badges in a dedicated column so active and shiny
+                        // can coexist without relying on a font or covering text.
+                        let (badge_rect,badge)=ui.allocate_exact_size(egui::vec2(22.0,30.0),egui::Sense::hover());
+                        if active {
+                            let center=badge_rect.center()+egui::vec2(if pokemon.shiny{-5.0}else{0.0},0.0);
+                            ui_icons::paint(ui,egui::Rect::from_center_size(center,egui::vec2(11.0,11.0)),Icon::Dot,GOOD);
+                        }
+                        if pokemon.shiny {
+                            let center=badge_rect.center()+egui::vec2(if active{5.0}else{0.0},0.0);
+                            ui_icons::paint(ui,egui::Rect::from_center_size(center,egui::vec2(12.0,12.0)),Icon::Star,WARN);
+                        }
                         let select=ui.add_enabled(can_switch && !dragging,
                             egui::Button::new(text).selected(active)
-                                .min_size(egui::vec2(184.0,30.0)).truncate());
-                        let up=ui.add_enabled(can_reorder && !dragging && position>0,
-                            egui::Button::new("↑").min_size(egui::vec2(28.0,30.0)))
-                            .on_hover_text(tr("Move Pokémon up"));
-                        let down=ui.add_enabled(can_reorder && !dragging && position+1<team.len(),
-                            egui::Button::new("↓").min_size(egui::vec2(28.0,30.0)))
-                            .on_hover_text(tr("Move Pokémon down"));
-                        (grip,select,up,down,dragging)
+                                .min_size(egui::vec2(164.0,30.0)).truncate());
+                        let up=ui_icons::button(ui,Icon::Up,can_reorder && !dragging && position>0,
+                            egui::vec2(28.0,30.0),14.0).on_hover_text(tr("Move Pokémon up"));
+                        let down=ui_icons::button(ui,Icon::Down,can_reorder && !dragging && position+1<team.len(),
+                            egui::vec2(28.0,30.0),14.0).on_hover_text(tr("Move Pokémon down"));
+                        (grip,badge,select,up,down,dragging)
                     })
                 }).inner;
-                let (grip,mut response,up,down,dragging)=row.inner;
+                let (grip,badge,mut response,up,down,dragging)=row.inner;
                 // In egui 0.36, container contains_pointer can be false
                 // over a child button. Union all responses so the entire
                 // visible row accepts a drop, including the active member.
-                let target=row.response.union(grip.clone()).union(response.clone())
+                let target=row.response.union(grip.clone()).union(badge).union(response.clone())
                     .union(up.clone()).union(down.clone());
                 if can_reorder {
                     if let Some(drag)=target.dnd_hover_payload::<PartyDrag>() {
@@ -1220,7 +1243,7 @@ fn draw_overview_matchup(
         }
     };
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(format!("● {state_label}"))
+        ui_icons::label(ui,Icon::Dot,12.0,color,RichText::new(state_label)
             .size(11.0).strong().color(color));
         if let Some(age)=view.filter(|_|fresh)
             .and_then(|v|v.measurements.combat_event_age_secs) {

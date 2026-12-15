@@ -42,6 +42,7 @@ mod runtime_panel;
 mod diagnostics_panel;
 mod accounts_panel;
 mod status_widgets;
+mod ui_icons;
 mod account_state;
 mod account_runtime;
 mod connection_events;
@@ -1691,7 +1692,7 @@ impl eframe::App for ControllerApp {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let dot_color = if self.status_error { BAD } else { GOOD };
-                    ui.colored_label(dot_color, "●");
+                    ui_icons::show(ui,ui_icons::Icon::Dot,12.0,dot_color);
                     ui.add_space(6.0);
                     let localized = localize_status(self.status.clone());
                     ui.add(egui::Label::new(
