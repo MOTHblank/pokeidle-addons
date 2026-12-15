@@ -181,6 +181,7 @@ impl BossEntry {
     fn species_id(raw: &Value) -> Option<u64> {
         ["pokeId", "pokemonId", "speciesId", "dex"].into_iter()
             .find_map(|field| raw.get(field).and_then(Value::as_u64))
+            .map(crate::native_hunts::canonical_species_id)
             .filter(|id| *id > 0)
     }
 

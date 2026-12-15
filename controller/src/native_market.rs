@@ -349,7 +349,7 @@ impl Offer {
                 (rule.max_potency>0 && power>rule.max_potency) ||
                 (rule.min_level>0 && self.level.is_none_or(|value|value<rule.min_level)) ||
                 (rule.min_iv>0 && self.iv.is_none_or(|value|value<rule.min_iv)) ||
-                (rule.species_id>0 && self.species_id!=Some(rule.species_id)) {return false}
+                (rule.species_id>0 && self.species_id.map(crate::native_hunts::canonical_species_id)!=Some(crate::native_hunts::canonical_species_id(rule.species_id))) {return false}
         }
         match rule.kind.as_str() {
             "item" => self.kind == "item" && self.item_id == rule.item_id,

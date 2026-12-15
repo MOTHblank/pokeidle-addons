@@ -6,6 +6,13 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+/// Upstream v1.542.6 retired only the 13000..14000 Hoenn aliases.
+/// Other custom IDs (including 14xxx forms), instance IDs and looktypes
+/// must remain untouched.
+pub(crate) const fn canonical_species_id(id: u64) -> u64 {
+    if id >= 13_000 && id < 14_000 { id - 13_000 } else { id }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct HuntSpecies {
     pub id: u64,
@@ -55,7 +62,8 @@ fn species_art_catalog() -> &'static GameSpeciesArt {
 }
 
 pub fn game_species_looktype(id: u64) -> Option<u64> {
-    species_art_catalog().looktypes.get(&id).copied()
+    let catalog = species_art_catalog();
+    catalog.looktypes.get(&id).or_else(|| catalog.looktypes.get(&canonical_species_id(id))).copied()
 }
 
 /// Normal and alternate PokéIdle species IDs can share the same sprite
@@ -78,7 +86,7 @@ fn species_id_from_hunt_name(name: &str) -> Option<u64> {
     species_art_catalog().names.iter()
         .filter(|(needle, _)| normalized.contains(needle))
         .max_by_key(|(needle, _)| needle.len())
-        .map(|(_, id)| *id)
+        .map(|(_, id)| canonical_species_id(*id))
 }
 
 /// Resolve a named boss to the same bundled game species-art catalog
@@ -91,7 +99,7 @@ pub fn game_species_id_by_name(name: &str) -> Option<u64> {
 /// treating its spawn list as a weighted draw or reading the current enemy.
 pub fn representative_hunt_species(hunt: &HuntEntry) -> Option<u64> {
     hunt.species.iter().find(|species| species.id > 0)
-        .map(|species| species.id)
+        .map(|species| canonical_species_id(species.id))
         .or_else(|| species_id_from_hunt_name(&hunt.name))
         .or_else(|| species_id_from_hunt_name(&hunt.slug))
 }
@@ -739,7 +747,7 @@ impl HuntIntel {
         // Both are Pokédex IDs; the owned id is an account-local instance ID.
         if let Some(n) = Self::num(value, "speciesId")
             .or_else(|| Self::num(value, "pokeId")) {
-            existing.species_id = Some(n);
+            existing.species_id = Some(canonical_species_id(n));
         }
         if let Some(n) = Self::num(value, "level") { existing.level = n.min(u32::MAX as u64) as u32; }
         if let Some(n) = Self::num(value, "xp") { existing.xp = Some(n); }
@@ -820,7 +828,7 @@ impl HuntIntel {
             .unwrap_or_default();
         let species_id = Self::num(value, "speciesId")
             .or_else(|| Self::num(value, "pokeId"))
-            .or_else(|| same.and_then(|old| old.species_id));
+            .or_else(|| same.and_then(|old| old.species_id)).map(canonical_species_id);
         if name.is_empty() && species_id.is_none() { return None; }
         Some(WildInfo {
             slot: given_slot.or_else(|| same.map(|old| old.slot)).unwrap_or(0),
@@ -1012,7 +1020,10 @@ impl HuntIntel {
             let mut kills = BTreeMap::new();
             for (k_str, entry) in raw_dex {
                 if let (Ok(key), Some(k)) = (k_str.parse::<u64>(), entry.get("k").and_then(Value::as_u64)) {
-                    if k > 0 { kills.insert(key, k); }
+                    let canonical = canonical_species_id(key);
+                    // Current spelling wins when a migration snapshot includes both.
+                    if key != canonical && raw_dex.contains_key(&canonical.to_string()) { continue; }
+                    if k > 0 { kills.insert(canonical, k); }
                 }
             }
             self.view.pokedex_kills = Arc::new(kills);
@@ -1025,14 +1036,16 @@ impl HuntIntel {
                 for (k_str, entry) in mud {
                     if let Ok(key) = k_str.parse::<u64>() {
                         let k = entry.get("k").and_then(Value::as_u64).unwrap_or(0);
-                        if k > 0 { kills.insert(key, k); } else { kills.remove(&key); }
+                        let canonical = canonical_species_id(key);
+                        if key != canonical && mud.contains_key(&canonical.to_string()) { continue; }
+                        if k > 0 { kills.insert(canonical, k); } else { kills.remove(&canonical); }
                     }
                 }
             }
             if let Some(fora) = state.get("dexFora").and_then(Value::as_array) {
                 for item in fora {
                     let key = item.as_u64().or_else(|| item.as_str().and_then(|s| s.parse::<u64>().ok()));
-                    if let Some(key) = key { kills.remove(&key); }
+                    if let Some(key) = key { kills.remove(&canonical_species_id(key)); }
                 }
             }
         }
@@ -1371,7 +1384,7 @@ impl HuntIntel {
                             .unwrap_or(1.0))
                     };
                     (id > 0 && weight.is_finite())
-                        .then_some(HuntSpecies { id, weight: weight.max(0.0) })
+                        .then_some(HuntSpecies { id: canonical_species_id(id), weight: weight.max(0.0) })
                 }).collect::<Vec<_>>()).unwrap_or_default();
             // Some single-species hunts expose the ID directly rather than
             // as an array. Retain that explicit ID instead of name guessing.
@@ -1383,7 +1396,7 @@ impl HuntIntel {
                         .and_then(|entry| entry.get("pokeId"))
                         .and_then(Value::as_u64));
                 if let Some(id) = id.filter(|id| *id > 0) {
-                    species.push(HuntSpecies { id, weight: 1.0 });
+                    species.push(HuntSpecies { id: canonical_species_id(id), weight: 1.0 });
                 }
             }
             hunts.push(HuntEntry {
@@ -1979,6 +1992,27 @@ mod tests {
         assert_eq!(species_id_from_hunt_name("Mewtwo Cave"), Some(150));
         assert_eq!(species_id_from_hunt_name("Scyther's Nest"), Some(123));
         assert_eq!(species_id_from_hunt_name("empty clearing"), None);
+    }
+
+    #[test]
+    fn hoenn_aliases_normalize_without_touching_other_species_families() {
+        for (old, new) in [(13_252, 252), (13_280, 280), (13_999, 999),
+            (12_999, 12_999), (14_000, 14_000), (14_009, 14_009),
+            (2006, 2006), (60025, 60025)] {
+            assert_eq!(canonical_species_id(old), new);
+            assert_eq!(canonical_species_id(new), new);
+        }
+        assert_eq!(game_species_id_by_name("Treecko"), Some(252));
+        assert_eq!(game_species_looktype(13_252), game_species_looktype(252));
+        let mut intel = HuntIntel::new();
+        intel.ingest(r#"{"t":"welcome","hunts":[{"slug":"hoenn","e":[[13252,1]]}],
+            "estado":{"huntSlug":"hoenn","pokemons":[{"id":13252,"pokeId":13252,"nome":"Treecko"}],
+            "selvagem":{"slot":1,"speciesId":13280,"nome":"Ralts","hp":10}}}"#, Instant::now());
+        let view = intel.snapshot();
+        assert_eq!(view.hunts[0].species[0].id, 252);
+        assert_eq!(view.hunt_art_species, Some(252));
+        assert_eq!(view.wild.as_ref().and_then(|w| w.species_id), Some(280));
+        assert!(view.pokemon_roster.iter().any(|p| p.id==13252 && p.species_id==Some(252)));
     }
 
     #[test]
@@ -2777,6 +2811,22 @@ mod tests {
         assert_eq!(intel.view.session.balls_used.get(&3),Some(&2));
         assert_eq!(intel.view.session.ball_captures,1);
     }
+    #[test]
+    fn hoenn_pokedex_snapshots_and_deltas_use_one_key() {
+        let now=Instant::now();
+        let mut intel=HuntIntel::new();
+        intel.ingest(r#"{"t":"welcome","estado":{"cheio":true,"pokedex":{
+            "252":{"k":25000},"13252":{"k":100},"14009":{"k":500}}}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),Some(&25_000));
+        assert_eq!(intel.view.pokedex_kills.get(&13252),None);
+        assert_eq!(intel.view.pokedex_kills.get(&14009),Some(&500));
+        intel.ingest(r#"{"t":"estado","estado":{"dexMud":{"13252":{"k":150000}}}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),Some(&150_000));
+        intel.ingest(r#"{"t":"estado","estado":{"dexFora":["13252"]}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),None);
+        assert_eq!(intel.view.pokedex_kills.get(&14009),Some(&500));
+    }
+
     #[test]
     fn pokedex_kills_track_full_snapshots_deltas_and_disconnect(){
         let now=Instant::now();

@@ -465,7 +465,7 @@ pub fn active_prey_effects(
         };
         out.push(PreyEffect {
             card: idx as u8,
-            species_id: pk,
+            species_id: crate::native_hunts::canonical_species_id(pk),
             bonus,
             stars,
             value: prey_value(bonus, stars),
@@ -477,7 +477,7 @@ pub fn active_prey_effects(
 pub fn prey_damage_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
     let mut m = 1.0;
     for e in effects {
-        if e.bonus == PreyBonus::Damage && e.species_id == species_id {
+        if e.bonus == PreyBonus::Damage && crate::native_hunts::canonical_species_id(e.species_id) == crate::native_hunts::canonical_species_id(species_id) {
             m *= 1.0 + e.value as f64 / 100.0;
         }
     }
@@ -487,7 +487,7 @@ pub fn prey_damage_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
 pub fn prey_defense_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
     let mut m = 1.0;
     for e in effects {
-        if e.bonus == PreyBonus::Defense && e.species_id == species_id {
+        if e.bonus == PreyBonus::Defense && crate::native_hunts::canonical_species_id(e.species_id) == crate::native_hunts::canonical_species_id(species_id) {
             m *= 1.0 - e.value as f64 / 100.0;
         }
     }
@@ -497,7 +497,7 @@ pub fn prey_defense_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
 pub fn prey_capture_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
     let mut m = 1.0;
     for e in effects {
-        if e.bonus == PreyBonus::Capture && e.species_id == species_id {
+        if e.bonus == PreyBonus::Capture && crate::native_hunts::canonical_species_id(e.species_id) == crate::native_hunts::canonical_species_id(species_id) {
             m *= 1.0 + e.value as f64 / 100.0;
         }
     }
@@ -507,7 +507,7 @@ pub fn prey_capture_multiplier(effects: &[PreyEffect], species_id: u64) -> f64 {
 pub fn prey_extra_spawns(effects: &[PreyEffect], species_id: u64) -> u32 {
     let mut total = 0u32;
     for e in effects {
-        if e.bonus == PreyBonus::Spawn && e.species_id == species_id {
+        if e.bonus == PreyBonus::Spawn && crate::native_hunts::canonical_species_id(e.species_id) == crate::native_hunts::canonical_species_id(species_id) {
             total = total.saturating_add(e.value);
         }
     }

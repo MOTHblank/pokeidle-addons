@@ -1,7 +1,7 @@
 //! Native Hunt Atlas reference: public game creature catalogs plus the bundled
 //! upstream type chart; loaded only when Hunt Atlas opens.
 //! No third-party guide request. Authenticated hunts remain server-authoritative.
-use crate::native_hunts::{HuntEntry, HuntView, PokemonInfo, base_xp, gross_gold_per_kill};
+use crate::native_hunts::{HuntEntry, HuntView, PokemonInfo, base_xp, gross_gold_per_kill, canonical_species_id};
 #[cfg(test)]
 use crate::native_hunts::HuntSpecies;
 #[path = "native_atlas_combat.rs"]
@@ -68,9 +68,10 @@ fn special_species_tables()->&'static (BTreeSet<u64>,BTreeMap<u64,u64>,BTreeMap<
 /// receber chances de captura normais, mesmo que apareçam em um catálogo
 /// antigo de hunts ou em uma previsão de spawn.
 pub fn special_capture_species(id:u64)->bool{
+    let id=canonical_species_id(id);
     let (special,forms,megas)=special_species_tables();
     if megas.contains_key(&id){return true}
-    let dex=if id>=13000{id%1000}else{forms.get(&id).copied().unwrap_or(id)};
+    let dex=forms.get(&id).copied().unwrap_or(id);
     special.contains(&dex)
 }
 /// Upstream `ehLendarioOuMitico` (shared/mistico.mjs): Megas of ordinary
@@ -79,9 +80,8 @@ pub fn special_capture_species(id:u64)->bool{
 pub fn is_legendary_or_mythical(id:u64)->bool{
     if id==0{return false}
     let (special,forms,megas)=special_species_tables();
-    let dex=if id>=13000{
-        id%1000
-    }else if let Some(&base)=megas.get(&id){
+    let id=canonical_species_id(id);
+    let dex=if let Some(&base)=megas.get(&id){
         base
     }else{
         forms.get(&id).copied().unwrap_or(id)
@@ -93,7 +93,7 @@ pub fn is_legendary_or_mythical(id:u64)->bool{
 /// Non-hunt special encounters have separate models outside Hunt Atlas.
 pub fn capture_inputs(reference:&Reference,id:u64)->(Option<u32>,Option<f64>){
     if special_capture_species(id){return (None,None)}
-    (reference.capture_stages.get(&id).copied(),None)
+    (reference.capture_stages.get(&canonical_species_id(id)).copied(),None)
 }
 /// NPC MKT buyback, not a player-to-player RMT listing.
 ///
@@ -104,6 +104,7 @@ pub fn mkt_sale_estimate(
     reference:&Reference,id:u64,wild_level:u32,lowest_hunt_level:u32,
 )->Option<f64>{
     if wild_level==0{return None}
+    let id=canonical_species_id(id);
     let raw_sell=reference.catalog_sell_values.get(&id).copied();
     let raw_npc=reference.npc_sell_prices.get(&id).copied();
     let catalog_level=reference.catalog_hunt_levels.get(&id).copied();
@@ -263,11 +264,16 @@ pub fn merge_creature_catalog(reference:&mut Reference,data:&Value){
     let rows=data.get("creatures").or_else(||data.get("overrides"))
         .and_then(Value::as_array);
     let Some(rows)=rows else{return};
-    for raw in rows.iter().take(30_000){
+    // Process legacy aliases first so current IDs win within a catalog.
+    let mut rows:Vec<_>=rows.iter().take(30_000).collect();
+    rows.sort_by_key(|raw| raw.get("pokeId").and_then(Value::as_u64)
+        .is_none_or(|id| canonical_species_id(id)==id));
+    for raw in rows{
         let Some(raw_id)=raw.get("pokeId").and_then(Value::as_u64)
             else{continue};
         let id=if (10501..10548).contains(&raw_id){raw_id-8500}
-            else{raw_id};
+            else{canonical_species_id(raw_id)};
+        if id==0 {continue}
         let level=raw.get("huntLevel").and_then(Value::as_u64)
             .filter(|v|*v<=u32::MAX as u64).map(|v|v as u32);
         let positive=|key:&str|raw.get(key).and_then(Value::as_f64)
@@ -290,7 +296,7 @@ pub fn merge_creature_catalog(reference:&mut Reference,data:&Value){
             reference.capture_catalog_ids.insert(id);
             if let Some(next)=raw.get("evolvesToId").and_then(Value::as_u64)
                 .filter(|v|*v>0) {
-                let next=if (10501..10548).contains(&next){next-8500}else{next};
+                let next=if (10501..10548).contains(&next){next-8500}else{canonical_species_id(next)};
                 reference.capture_evolutions.insert(id,next);
             }
             let types=["type1","type2"].iter().filter_map(|key|
@@ -346,7 +352,7 @@ pub fn finalize_capture_stages(reference:&mut Reference){
         let mut values=line.split('\t');
         if let (Some(from),Some(to))=(values.next(),values.next()){
             if let (Ok(from),Ok(to))=(from.parse::<u64>(),to.parse::<u64>()){
-                links.push((from,to));
+                links.push((canonical_species_id(from),canonical_species_id(to)));
             }
         }
     }
@@ -357,8 +363,8 @@ pub fn finalize_capture_stages(reference:&mut Reference){
         let mut values=line.split('\t');
         if let (Some(from),Some(to))=(values.next(),values.next()){
             if let (Ok(from),Ok(to))=(from.parse::<u64>(),to.parse::<u64>()){
-                if !reference.capture_evolutions.contains_key(&from){
-                    links.push((from,to));
+                if !reference.capture_evolutions.contains_key(&canonical_species_id(from)){
+                    links.push((canonical_species_id(from),canonical_species_id(to)));
                 }
             }
         }
@@ -428,6 +434,7 @@ fn merge_upstream_megas(reference:&mut Reference){
 pub fn finalize_nota_lineages(reference:&mut Reference){
     let mut parents:BTreeMap<u64,BTreeSet<u64>>=BTreeMap::new();
     let mut link=|from:u64,to:u64|{
+        let (from,to)=(canonical_species_id(from),canonical_species_id(to));
         if from==0||to==0||from==to{return}
         parents.entry(to).or_default().insert(from);
     };
@@ -446,7 +453,7 @@ pub fn finalize_nota_lineages(reference:&mut Reference){
         let mut values=line.split('\t');
         if let (Some(from),Some(to))=(values.next(),values.next()){
             if let (Ok(from),Ok(to))=(from.parse::<u64>(),to.parse::<u64>()){
-                if !reference.capture_evolutions.contains_key(&from){
+                if !reference.capture_evolutions.contains_key(&canonical_species_id(from)){
                     link(from,to);
                 }
             }
@@ -565,7 +572,7 @@ pub fn pokemon_grade(mon: &PokemonInfo, reference: Option<&Reference>) -> Option
     if let Some(grade) = mon.grade.filter(|v| v.is_finite()) {
         return Some(PokemonGrade::Score(grade.clamp(0.0, 10.0)));
     }
-    let species_id = mon.species_id?;
+    let species_id = canonical_species_id(mon.species_id?);
     let reference = reference?;
     let meta = reference.species.get(&species_id)?;
     if meta.base.len() != 6 || !meta.base.iter().all(|v| v.is_finite() && *v > 0.0) {
@@ -634,6 +641,13 @@ fn apply_upstream_movesets(reference:&mut Reference) {
             special:fields[2]=="S",
             power,cooldown,min_level:1,
         });
+    }
+    // The bundled pre-migration sheet may still have alias-only entries.
+    let legacy:Vec<_>=by_id.keys().copied().filter(|id| canonical_species_id(*id)!=*id).collect();
+    for id in legacy {
+        if let Some(moves)=by_id.remove(&id) {
+            by_id.entry(canonical_species_id(id)).or_insert(moves);
+        }
     }
     for (id,moves) in by_id {
         if let Some(species)=reference.species.get_mut(&id) {
@@ -740,12 +754,14 @@ pub fn bestiary_bp_by_type(view: &HuntView, reference: &Reference) -> BTreeMap<S
     }
     let mut seen_keys = BTreeSet::new();
     for id in candidate_ids {
-        // Non-Outland `chavePokedex(id)` == `dexDe(id)`: `id >= 13000 => id % 1000`, else `id`.
-        let key = if id >= 13_000 { id % 1_000 } else { id };
+        // Only retired Hoenn aliases share a Pokédex key.
+        let key = canonical_species_id(id);
         if !seen_keys.insert(key) { continue; }
-        let Some(meta) = reference.species.get(&id) else { continue };
-        let kills = view.pokedex_kills.get(&key).copied().unwrap_or(0)
-            .saturating_add(if id != key { view.pokedex_kills.get(&id).copied().unwrap_or(0) } else { 0 });
+        let Some(meta) = reference.species.get(&key) else { continue };
+        // Prefer the current counter; an older snapshot may expose only its alias.
+        let kills = view.pokedex_kills.get(&key).copied().or_else(|| {
+            (key < 1000).then(|| view.pokedex_kills.get(&(key+13_000)).copied()).flatten()
+        }).unwrap_or(0);
         let bp = bestiary_species_bp(kills);
         if bp == 0 { continue; }
         let mut applied = Vec::with_capacity(2);
@@ -786,7 +802,7 @@ pub fn estimate_with_aoe(
     view:&HuntView,hunt:&HuntEntry,reference:&Reference,aoe_enabled:bool,
 )->Option<Forecast> {
     let mon=view.active_pokemon.as_ref()?;
-    let player=reference.species.get(&mon.species_id?)?;
+    let player=reference.species.get(&canonical_species_id(mon.species_id?))?;
     let stats=pokemon_stats(mon,player)?;
     let learned_map=view.learned_hunt_maps.get(&hunt.slug).map(String::as_str);
     let bestiary_bp=bestiary_bp_by_type(view,reference);
@@ -1003,6 +1019,27 @@ mod tests {
             "Regular species must also use the current spreadsheet");
         assert_eq!(reference.species[&3718].base[0],216.0);
     }
+    #[test]
+    fn hoenn_catalog_aliases_share_canonical_capture_and_market_keys() {
+        let mut reference=Reference::default();
+        merge_creature_catalog(&mut reference,&serde_json::json!({"creatures":[
+            {"pokeId":252,"name":"Treecko","sellValue":3696,"evolvesToId":13253},
+            {"pokeId":13252,"name":"Treecko old","sellValue":100},
+            {"pokeId":13253,"name":"Grovyle","sellValue":7992,"evolvesToId":254},
+            {"pokeId":254,"name":"Sceptile"},
+            {"pokeId":14009,"name":"Other form","sellValue":123}
+        ]}));
+        finalize_capture_stages(&mut reference);
+        assert_eq!(reference.catalog_sell_values.get(&252),Some(&3696.0));
+        assert!(!reference.catalog_sell_values.contains_key(&13252));
+        assert_eq!(reference.capture_evolutions.get(&252),Some(&253));
+        assert_eq!(reference.capture_evolutions.get(&253),Some(&254));
+        assert_eq!(capture_inputs(&reference,13252),capture_inputs(&reference,252));
+        assert_eq!(mkt_sale_estimate(&reference,13252,100,100),
+            mkt_sale_estimate(&reference,252,100,100));
+        assert_eq!(reference.catalog_sell_values.get(&14009),Some(&123.0));
+    }
+
     #[test]
     fn upstream_v1398_1_forms_map_to_base_dex_and_exclude_special_captures() {
         let mut form_dex=BTreeMap::<u64,u64>::new();
