@@ -10,7 +10,7 @@ pub(super) fn status_chip(ui: &mut egui::Ui, name: &str, state: &str, good: bool
     let color = if good { GOOD } else if waiting { WARN } else { DIM };
     super::ui_icons::label(ui,super::ui_icons::Icon::Dot,10.0,color,
         RichText::new(format!("{}: {}", tr(name), tr(state)))
-            .size(10.0)
+            .size(crate::app::typography::CAPTION)
             .color(color),
     )
 }
@@ -52,7 +52,7 @@ pub(super) fn status_badge(ui: &mut egui::Ui, health: &Health, running: bool) {
 
     let response = super::ui_icons::label(ui,super::ui_icons::Icon::Dot,12.0,color,
         RichText::new(tr(label))
-            .size(12.0)
+            .size(crate::app::typography::CONTROL)
             .strong()
             .color(color),
     );
@@ -80,17 +80,17 @@ pub(super) fn runtime_chip(ui: &mut egui::Ui, label: &str, value: &str, color: C
         .inner_margin(Margin::symmetric(11, 8))
         .show(ui, |ui| {
             ui.vertical(|ui| {
-                ui.label(RichText::new(tr(label)).size(9.0).strong().color(DIM));
-                ui.label(RichText::new(tr(value)).size(11.0).color(color));
+                ui.label(RichText::new(tr(label)).size(crate::app::typography::MICRO).strong().color(DIM));
+                ui.label(RichText::new(tr(value)).size(crate::app::typography::SECONDARY).color(color));
             });
         });
 }
 
 pub(super) fn runtime_row(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(tr(label)).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr(label)).size(crate::app::typography::CAPTION).color(MUTED));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(tr(value)).size(10.0).strong().color(color));
+            ui.label(RichText::new(tr(value)).size(crate::app::typography::CAPTION).strong().color(color));
         });
     });
     ui.add_space(5.0);
@@ -99,7 +99,7 @@ pub(super) fn runtime_row(ui: &mut egui::Ui, label: &str, value: &str, color: Co
 pub(super) fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)
-            .size(9.0)
+            .size(crate::app::typography::MICRO)
             .strong()
             .color(DIM),
     );
@@ -117,7 +117,7 @@ pub(super) fn sidebar_button<'a>(ui: &mut egui::Ui, text: &'a str, selected: boo
         [ui.available_width().max(80.0), 34.0],
         egui::Button::new(
             RichText::new(text)
-                .size(11.0)
+                .size(crate::app::typography::SECONDARY)
                 .strong()
                 .color(if selected { TEXT } else { MUTED }),
         )

@@ -4,7 +4,7 @@ use super::*;
 /// Shared compact toolbar for both single-row and wrapped headers.
 pub(super) fn draw_header_actions(app: &mut ControllerApp, ui: &mut egui::Ui) {
     if ui.add(
-        egui::Button::new(RichText::new(tr("Launch enabled")).strong().size(11.0))
+        egui::Button::new(RichText::new(tr("Launch enabled")).strong().size(crate::app::typography::SECONDARY))
             .fill(ACCENT.linear_multiply(0.8))
             .stroke(Stroke::new(1.0, ACCENT))
             .corner_radius(8.0),
@@ -12,7 +12,7 @@ pub(super) fn draw_header_actions(app: &mut ControllerApp, ui: &mut egui::Ui) {
         app.launch_enabled();
     }
     if ui.add(
-        egui::Button::new(RichText::new(tr("Stop all")).strong().size(11.0))
+        egui::Button::new(RichText::new(tr("Stop all")).strong().size(crate::app::typography::SECONDARY))
             .fill(BAD.linear_multiply(0.14))
             .stroke(Stroke::new(1.0, BAD.linear_multiply(0.55)))
             .corner_radius(8.0),
@@ -21,7 +21,7 @@ pub(super) fn draw_header_actions(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
     if app.recording.as_ref().is_some_and(RecordingSession::is_running)
         && ui.add(
-            egui::Button::new(RichText::new(tr("Stop diagnostics")).strong().size(11.0))
+            egui::Button::new(RichText::new(tr("Stop diagnostics")).strong().size(crate::app::typography::SECONDARY))
                 .fill(WARN.linear_multiply(0.14))
                 .stroke(Stroke::new(1.0, WARN.linear_multiply(0.55)))
                 .corner_radius(8.0),
@@ -35,7 +35,7 @@ pub(super) fn draw_header_actions(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
     #[cfg(windows)]
     if ui.add(
-        egui::Button::new(RichText::new(tr("To tray")).size(11.0))
+        egui::Button::new(RichText::new(tr("To tray")).size(crate::app::typography::SECONDARY))
             .fill(PANEL)
             .stroke(Stroke::new(1.0, BORDER))
             .corner_radius(8.0),
@@ -117,8 +117,8 @@ pub(super) fn draw_seasonal_day_badge(
             ui.set_max_width(108.0);
             ui.set_min_height(38.0);
             ui.vertical_centered(|ui|{
-                ui.label(RichText::new(name).size(11.0).strong().color(fg));
-                ui.label(RichText::new("2x").size(15.0).strong().color(fg));
+                ui.label(RichText::new(name).size(crate::app::typography::SECONDARY).strong().color(fg));
+                ui.label(RichText::new("2x").size(crate::app::typography::SECTION_TITLE).strong().color(fg));
             });
         }).response;
     response.on_hover_text(if pt_br(){
@@ -146,11 +146,11 @@ pub(super) fn draw_account_switcher(
         .show(ui, |ui| {
             let button_width = if ui.available_width() < 780.0 { 112.0 } else { 128.0 };
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr("ACCOUNT")).size(10.0).strong().color(DIM));
+                ui.label(RichText::new(tr("ACCOUNT")).size(crate::app::typography::CAPTION).strong().color(DIM));
                 if include_all {
                     let is_all = selected.is_none();
                     if ui.add_sized([105.0, 34.0],
-                        egui::Button::new(RichText::new(tr("All accounts")).size(11.0))
+                        egui::Button::new(RichText::new(tr("All accounts")).size(crate::app::typography::SECONDARY))
                             .fill(if is_all { ACCENT.linear_multiply(0.20) } else { PANEL_ALT })
                             .stroke(Stroke::new(1.0, if is_all { ACCENT } else { BORDER }))
                             .corner_radius(6.0)).clicked() {
@@ -190,7 +190,7 @@ pub(super) fn draw_account_switcher(
                     let name = compact_text(&app.accounts[index].name, 15);
                     let text = format!("{}\n{}",name,state);
                     let response = ui.add_sized([button_width, 40.0],
-                        egui::Button::new(RichText::new(text).size(10.0)
+                        egui::Button::new(RichText::new(text).size(crate::app::typography::CAPTION)
                             .color(if selected_here { TEXT } else { MUTED }))
                             .fill(if selected_here {
                                 ACCENT.linear_multiply(0.20)
@@ -227,13 +227,13 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
         .show(ui, |ui| {
             ui.label(
                 RichText::new("MOTH")
-                    .font(FontId::proportional(22.0))
+                    .font(FontId::proportional(crate::app::typography::HEADING))
                     .strong()
                     .color(TEXT),
             );
             ui.label(
                 RichText::new("POKEIDLE")
-                    .font(FontId::proportional(10.0))
+                    .font(FontId::proportional(crate::app::typography::CAPTION))
                     .strong()
                     .color(ACCENT),
             );
@@ -305,7 +305,7 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 .show(ui, |ui| {
                     ui.label(
                         RichText::new(tr("CONNECTIONS"))
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .strong()
                             .color(DIM),
                     );
@@ -344,7 +344,7 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 ui.add_space(10.0);
                 ui.label(
                     RichText::new(if cfg!(windows) { tr("Moth Controller · Windows") } else { tr("Moth Controller · Linux") })
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             });
@@ -354,7 +354,7 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
 pub(super) fn draw_instance_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(tr("ACCOUNT OVERVIEW"))
-            .font(FontId::proportional(17.0)).strong().color(TEXT));
+            .font(FontId::proportional(crate::app::typography::METRIC)).strong().color(TEXT));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if ui.selectable_label(app.workspace.dashboard_session_view, tr("Session")).clicked() {
                 app.workspace.dashboard_session_view = true;
@@ -378,7 +378,7 @@ pub(super) fn draw_instance_section(app: &mut ControllerApp, ui: &mut egui::Ui) 
             if profiles.is_empty() && app.workspace.selected_details.is_none() {
                 ui.label(RichText::new(tr(
                     "No accounts enabled. Open Account Manager to add or enable one."
-                )).size(12.0).color(DIM));
+                )).size(crate::app::typography::CONTROL).color(DIM));
             } else {
                 // The dashboard matches the React manager: aggregate metrics
                 // above a responsive grid of account cards. Details replace
@@ -424,7 +424,7 @@ pub(super) fn draw_instance_section(app: &mut ControllerApp, ui: &mut egui::Ui) 
                         ui.label(RichText::new(format!(
                             "{} {}", tr("Details for"),
                             app.account_name(app.runtimes[index].game.profile)
-                        )).size(15.0).strong().color(TEXT));
+                        )).size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                         ui.add_space(8.0);
                         if ui.selectable_label(!app.workspace.dashboard_show_history, tr("Live details")).clicked() {
                             app.workspace.dashboard_show_history = false;
