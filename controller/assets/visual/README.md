@@ -39,3 +39,9 @@ O cache de rede permanece disponível apenas para arquivos que não foram inclu�
 - Linux: `$XDG_CACHE_HOME/moth-controller/visual` ou `~/.cache/moth-controller/visual`
 
 A rede, a leitura de arquivos de cache e a decodificação de imagens baixadas são executadas fora da atualização normal da interface. Em caso de falha, o texto do item continua disponível.
+
+## Referência de espécies e economia
+
+O índice `pokedex-names.tsv` e os elos extras de evolução foram atualizados para o snapshot v1.542.6 (4eff4c4). Os IDs antigos de Hoenn continuam aceitos pelo normalizador Rust, sem duplicar linhas do índice. O Hunt Atlas continua carregando os catálogos públicos atuais do jogo, inclusive as mudanças de tipos Outland.
+
+A tabela `upstream-hoenn-economy.tsv` contém 120 valores base de venda e chances por pedra de evolução extraídos de `shared/economia-hoenn.mjs`. A chance é armazenada em milésimos de ponto percentual (200 = 0,2%; 500 = 0,5%), sem bônus de loot. A tabela não substitui as chances de captura nem os preços de jogadores. Ao atualizar o upstream, compare essa tabela explicitamente; os preços base não podem ser inferidos dos valores brutos do catálogo.
