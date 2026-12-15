@@ -382,6 +382,11 @@ impl TowerView {
                     } else if hunt.in_center && hunt.catalog_ready {
                         self.trip = None;
                         self.warning = Some("Original hunt is no longer available; staying at Center".into());
+                    } else if !hunt.in_center && hunt.catalog_ready
+                        && hunt.hunt_slug.as_ref().is_some_and(|current|
+                            hunt.hunts.iter().any(|h| &h.slug == current)) {
+                        self.trip = None;
+                        self.warning = Some("Tower ended in a different hunt; return not forced".into());
                     }
                 } else {
                     self.trip = None;
