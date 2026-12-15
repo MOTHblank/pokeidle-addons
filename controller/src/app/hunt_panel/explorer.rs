@@ -764,6 +764,10 @@ pub(super) fn draw_atlas_species(
                                     .map(format_hunt_amount)
                                     .unwrap_or_else(||"—".into())))
                                 .size(10.0).color(MUTED));
+                            if let Some(chance)=native_atlas::hoenn_stone_chance_pct(row.id) {
+                                ui.label(RichText::new(format!("{}: {:.1}%",tr("Base chance per evolution stone"),chance))
+                                    .size(10.0).color(MUTED));
+                            }
                         });
                     });
                     if !compact{
@@ -893,6 +897,10 @@ pub(super) fn draw_atlas_species_selector(
                             .map(format_hunt_amount)
                             .unwrap_or_else(||"—".into())))
                         .size(9.0).color(MUTED));
+                    if let Some(chance)=native_atlas::hoenn_stone_chance_pct(row.id) {
+                        ui.label(RichText::new(format!("{}: {:.1}%",tr("Base chance per evolution stone"),chance))
+                            .size(9.0).color(MUTED));
+                    }
                     ui.label(RichText::new(format!(
                         "#{} · {} {} · Lv {}{}",
                         row.id,row.destinations.len(),tr("locations"),

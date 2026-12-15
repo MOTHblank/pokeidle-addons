@@ -1,4 +1,4 @@
-# Canonical extra evolution edges from upstream v1.465.1 (shared/evolucoes-ramificadas.mjs).
+# Canonical extra evolution edges from upstream v1.542.6 (shared/evolucoes-ramificadas.mjs).
 # fromPokeId\ttoPokeId
 25	26
 25	4026
@@ -84,13 +84,3 @@
 1017	12017
 5079	5080
 5079	5199
-13265	266
-13265	268
-13281	282
-13281	475
-13290	291
-13290	292
-13361	362
-13361	478
-13366	367
-13366	368

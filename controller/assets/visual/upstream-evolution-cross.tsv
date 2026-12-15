@@ -1,4 +1,4 @@
-# Missing cross-generation/truncated evolution edges from upstream v1.465.1 (shared/evolucoes-cruzadas.mjs).
+# Missing cross-generation/truncated evolution edges from upstream v1.542.6 (shared/evolucoes-cruzadas.mjs).
 # Apply ONLY when the base species has no evolvesToId; from\tto
 57	979
 82	462
@@ -43,7 +43,3 @@
 964	8964
 1017	9017
 8718	718
-13288	289
-13296	297
-13372	373
-13375	376

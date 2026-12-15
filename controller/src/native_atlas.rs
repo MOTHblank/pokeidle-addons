@@ -95,6 +95,26 @@ pub fn capture_inputs(reference:&Reference,id:u64)->(Option<u32>,Option<f64>){
     if special_capture_species(id){return (None,None)}
     (reference.capture_stages.get(&canonical_species_id(id)).copied(),None)
 }
+// Source-pinned overrides: the raw creature catalog still contains old
+// Hoenn prices. The live game applies these values after regional scaling.
+fn hoenn_economy(id:u64)->Option<(u64,u32)> {
+    static TABLE:OnceLock<BTreeMap<u64,(u64,u32)>>=OnceLock::new();
+    TABLE.get_or_init(|| {
+        include_str!("../assets/visual/upstream-hoenn-economy.tsv")
+            .lines().filter_map(|line| {
+                let mut fields=line.split('\t');
+                Some((fields.next()?.parse().ok()?,
+                    (fields.next()?.parse().ok()?,fields.next()?.parse().ok()?)))
+            }).collect()
+    }).get(&canonical_species_id(id)).copied()
+}
+
+/// Unmodified per-stone chance in percent, not the chance of any loot.
+/// No estimate for species outside the upstream Hoenn override table.
+pub fn hoenn_stone_chance_pct(id:u64)->Option<f64> {
+    hoenn_economy(id).map(|(_,chance)|f64::from(chance)/1000.0)
+}
+
 /// NPC MKT buyback, not a player-to-player RMT listing.
 ///
 /// v1.357.3 caps the species base at ouroDoNivel(2500) = 64,907,
@@ -108,7 +128,8 @@ pub fn mkt_sale_estimate(
     let raw_sell=reference.catalog_sell_values.get(&id).copied();
     let raw_npc=reference.npc_sell_prices.get(&id).copied();
     let catalog_level=reference.catalog_hunt_levels.get(&id).copied();
-    if raw_sell.is_none()&&raw_npc.is_none()&&catalog_level.is_none(){return None}
+    let hoenn_base=hoenn_economy(id).map(|(gold,_)|gold as f64);
+    if raw_sell.is_none()&&raw_npc.is_none()&&catalog_level.is_none()&&hoenn_base.is_none(){return None}
     let level=catalog_level.unwrap_or(wild_level).max(1);
     let ouro_do_nivel=|n:u32|(12_000.0*(n.max(1) as f64/150.0).powf(0.6)).round();
     let cap=ouro_do_nivel(2500);
@@ -127,7 +148,7 @@ pub fn mkt_sale_estimate(
         2027|2050=>60_000.0,
         2006=>32_000.0,
         212|3212=>88_000.0,
-        _=>base,
+        _=>hoenn_base.unwrap_or(base),
     }.min(cap);
     // nivelDeCaptura preserves wild levels <=100; higher ones use
     // 20/40/100 evolutionary-stage caps. Unknown stages stay unknown.
@@ -1019,6 +1040,25 @@ mod tests {
             "Regular species must also use the current spreadsheet");
         assert_eq!(reference.species[&3718].base[0],216.0);
     }
+    #[test]
+    fn hoenn_economy_overrides_high_hunt_scaling_and_raw_catalog_prices() {
+        let mut reference=Reference::default();
+        for (id,stage) in [(252,20),(253,40),(254,100)] {
+            reference.catalog_hunt_levels.insert(id,500);
+            reference.catalog_sell_values.insert(id,1_000_000.0);
+            reference.npc_sell_prices.insert(id,1_000_000.0);
+            reference.capture_stages.insert(id,stage);
+        }
+        assert_eq!(mkt_sale_estimate(&reference,252,500,500),Some(5174.0));
+        assert_eq!(mkt_sale_estimate(&reference,13253,500,500),Some(14385.0));
+        assert_eq!(mkt_sale_estimate(&reference,254,500,500),Some(78498.0));
+        assert_eq!(hoenn_stone_chance_pct(13252),Some(0.2));
+        assert_eq!(hoenn_stone_chance_pct(254),Some(0.5));
+        assert_eq!(hoenn_stone_chance_pct(289),None);
+        assert_eq!(hoenn_stone_chance_pct(14009),None);
+        assert_eq!(mkt_sale_estimate(&Reference::default(),252,500,500),None);
+    }
+
     #[test]
     fn hoenn_catalog_aliases_share_canonical_capture_and_market_keys() {
         let mut reference=Reference::default();

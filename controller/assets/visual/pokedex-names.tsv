@@ -1,4 +1,4 @@
-# PokéIdle species -> canonical looktype -> name; upstream v1.465.1.
+# PokéIdle species -> canonical looktype -> name; upstream v1.542.6.
 # Compact identity index only; artwork is loaded on demand.
 # pokeId\tlooktype\tname
 1	60001	Bulbasaur
@@ -247,6 +247,7 @@
 245	60245	Suicune
 246	60246	Larvitar
 248	60248	Tyranitar
+249	60249	Lugia
 250	60250	Ho-oh
 251	60251	Celebi
 252	60252	Treecko
@@ -258,6 +259,7 @@
 258	60258	Mudkip
 259	60259	Marshtomp
 260	60260	Swampert
+261	60261	Poochyena
 262	60262	Mightyena
 263	60263	Zigzagoon
 264	60264	Linoone
@@ -666,6 +668,7 @@
 667	60667	Litleo
 668	60668	Pyroar
 669	60669	Flabebe
+670	60670	Floette
 671	60671	Florges
 672	60672	Skiddo
 673	60673	Gogoat
@@ -1068,8 +1071,14 @@
 2045	60164	Brave Noctowl
 2046	60018	Furious Pidgeot
 2047	60105	Ancient Marowak
+2048	416	Brave Tyranitar
+2049	10	Brave Aerodactyl
+2050	370	Furious Scizor
+2051	211	Ancient Dragonite
 2052	60547	Furious Whimsicott
+2053	397	Magma Magcargo
 2054	60454	Toxic Toxicroak
+2055	46	Psy Exeggutor
 2056	60429	Banshee Mismagius
 2057	60699	Freezing Aurorus
 2058	60560	War Scrafty
@@ -1274,134 +1283,6 @@
 11741	71741	Oricorio Sensu
 12017	72017	Ogerpon Cornerstone
 12479	72479	Fan Rotom
-13252	60252	Treecko
-13253	60253	Grovyle
-13254	60254	Sceptile
-13255	60255	Torchic
-13256	60256	Combusken
-13257	60257	Blaziken
-13258	60258	Mudkip
-13259	60259	Marshtomp
-13260	60260	Swampert
-13262	60262	Mightyena
-13263	60263	Zigzagoon
-13264	60264	Linoone
-13265	60265	Wurmple
-13266	60266	Silcoon
-13267	60267	Beautifly
-13268	60268	Cascoon
-13269	60269	Dustox
-13270	60270	Lotad
-13271	60271	Lombre
-13272	60272	Ludicolo
-13273	60273	Seedot
-13274	60274	Nuzleaf
-13275	60275	Shiftry
-13276	60276	Taillow
-13277	60277	Swellow
-13278	60278	Wingull
-13279	60279	Pelipper
-13280	60280	Ralts
-13281	60281	Kirlia
-13282	60282	Gardevoir
-13283	60283	Surskit
-13284	60284	Masquerain
-13285	60285	Shroomish
-13286	60286	Breloom
-13287	60287	Slakoth
-13288	60288	Vigoroth
-13290	60290	Nincada
-13291	60291	Ninjask
-13292	60292	Shedinja
-13293	60293	Whismur
-13294	60294	Loudred
-13295	60295	Exploud
-13296	60296	Makuhita
-13297	60297	Hariyama
-13298	60298	Azurill
-13299	60299	Nosepass
-13300	60300	Skitty
-13301	60301	Delcatty
-13302	60302	Sableye
-13303	60303	Mawile
-13304	60304	Aron
-13305	60305	Lairon
-13306	60306	Aggron
-13307	60307	Meditite
-13308	60308	Medicham
-13309	60309	Electrike
-13310	60310	Manectric
-13311	60311	Plusle
-13312	60312	Minun
-13313	60313	Volbeat
-13314	60314	Illumise
-13315	60315	Roselia
-13316	60316	Gulpin
-13317	60317	Swalot
-13318	60318	Carvanha
-13319	60319	Sharpedo
-13320	60320	Wailmer
-13321	60321	Wailord
-13322	60322	Numel
-13323	60323	Camerupt
-13324	60324	Torkoal
-13325	60325	Spoink
-13326	60326	Grumpig
-13327	60327	Spinda
-13328	60328	Trapinch
-13329	60329	Vibrava
-13330	60330	Flygon
-13331	60331	Cacnea
-13332	60332	Cacturne
-13333	60333	Swablu
-13334	60334	Altaria
-13335	60335	Zangoose
-13336	60336	Seviper
-13337	60337	Lunatone
-13338	60338	Solrock
-13339	60339	Barboach
-13340	60340	Whiscash
-13341	60341	Corphish
-13342	60342	Crawdaunt
-13343	60343	Baltoy
-13344	60344	Claydol
-13345	60345	Lileep
-13346	60346	Cradily
-13347	60347	Anorith
-13348	60348	Armaldo
-13351	60351	Castform
-13352	60352	Kecleon
-13353	60353	Shuppet
-13354	60354	Banette
-13355	60355	Duskull
-13356	60356	Dusclops
-13357	60357	Tropius
-13358	60358	Chimecho
-13359	60359	Absol
-13360	60360	Wynaut
-13361	60361	Snorunt
-13362	60362	Glalie
-13363	60363	Spheal
-13364	60364	Sealeo
-13365	60365	Walrein
-13366	60366	Clamperl
-13367	60367	Huntail
-13368	60368	Gorebyss
-13369	60369	Relicanth
-13370	60370	Luvdisc
-13371	60371	Bagon
-13372	60372	Shelgon
-13374	60374	Beldum
-13375	60375	Metang
-13377	60377	Regirock
-13378	60378	Regice
-13379	60379	Registeel
-13382	60382	Kyogre
-13383	60383	Groudon
-13384	60384	Rayquaza
-13385	60385	Jirachi
-13447	60447	Riolu
-13448	60448	Lucario
 14009	60009	Mega Blastoise
 14065	60065	Mega Alakazam
 14282	60282	Mega Gardevoir
