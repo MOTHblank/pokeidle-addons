@@ -37,11 +37,12 @@ pub(in crate::app) struct EstimateCache {
     pub(super) account: Option<usize>,
     pub(super) catalog_ptr: usize,
     pub(super) reference_ptr: usize,
-    pub(super) active_signature: Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>)>,
+    pub(super) active_signature: Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>,(bool,bool,bool))>,
     pub(super) active_species_id: Option<u64>,
     pub(super) active_max_hp: Option<u64>,
     /// Forecast-relevant XP/gold modifiers only; movement and AoE are explicit keys.
-    pub(super) bonus_signature: [u64;16],
+    pub(super) bonus_signature: [u64;18],
+    projection_xp:Option<u64>,
     pub(super) bicycle_factor_bits:u64,
     pub(super) aoe_enabled:bool,
     pub(super) seasonal_type:Option<String>,
@@ -78,7 +79,7 @@ impl EstimateCache {
         let active_signature=view.active_pokemon.as_ref().map(|p|
             (p.id,p.level,p.quality.map(f64::to_bits),p.potency,p.ivs,p.shiny,
                 p.tm_aoe,p.battle_stats.map(|stats|stats.map(f64::to_bits)),
-                p.tm_elemental.clone(),p.types.clone()));
+                p.tm_elemental.clone(),p.types.clone(),(p.starter,p.tm_fisico,p.zmove_inicial)));
         let b=&view.bonuses;
         let bonus_signature=[
             b.vip_active as u64,b.guild_boost_active as u64,
@@ -91,6 +92,8 @@ impl EstimateCache {
             b.authoritative_trainer_xp_multiplier.map(f64::to_bits).unwrap_or(0),
             b.authoritative_pokemon_xp_multiplier.map(f64::to_bits).unwrap_or(0),
             b.raid_farm_pct.to_bits(),
+            b.shiny_sacrifice_active as u64,
+            b.delayed_xp_target.unwrap_or(0) as u64,
         ];
         let bicycle_factor_bits=view.bicycle_factor.unwrap_or(1.0).to_bits();
         let seasonal_type=view.seasonal_type.clone();
@@ -153,6 +156,17 @@ impl EstimateCache {
         if rebuild_pacing {
             self.pacing_revision=view.pacing_revision;
         }
+        // Trainer XP changes frequently during catch-up. Reproject only
+        // the reward rates on cached combat results; do not cancel the
+        // expensive all-hunt combat worker on every kill.
+        let projection_xp=if b.delayed_xp_multiplier>1.0 {view.trainer_xp}else{None};
+        if self.projection_xp!=projection_xp {
+            self.projection_xp=projection_xp;
+            if !self.values.is_empty() {
+                self.reproject_xp(view);
+                self.revision=self.revision.wrapping_add(1);
+            }
+        }
         // A canceled worker is never published; do not spawn its replacement
         // until the old receiver has completed or disconnected.
         let complete=self.pending.as_ref().map(|(generation,rx)|
@@ -162,6 +176,7 @@ impl EstimateCache {
                 self.pending=None;
                 if generation==self.generation {
                     self.values=values;
+                    if b.delayed_xp_multiplier>1.0 {self.reproject_xp(view);}
                     self.full_required=false;
                     self.refreshed=Some(Instant::now());
                     self.revision=self.revision.wrapping_add(1);
@@ -208,6 +223,16 @@ impl EstimateCache {
                 }
             })
             .expect("could not start Hunt Atlas forecast worker");
+    }
+    fn reproject_xp(&mut self,view:&HuntView) {
+        for hunt in view.hunts.iter() {
+            let Some(Some(forecast))=self.values.get_mut(&hunt.slug) else{continue};
+            let xp=native_hunts::base_xp(hunt.level);
+            (forecast.trainer_xp_h,forecast.pokemon_xp_h)=
+                native_atlas::projected_xp(view,xp*forecast.kills_h);
+            (forecast.trainer_xp_per_kill,forecast.pokemon_xp_per_kill)=
+                native_atlas::projected_xp(view,xp);
+        }
     }
     pub(super) fn get(&self,slug:&str)->Option<native_atlas::Forecast>{
         self.values.get(slug).cloned().flatten()

@@ -160,7 +160,7 @@ pub(in crate::app) struct ExplorerCache {
     pub(super) catalog:Option<Arc<Vec<native_hunts::HuntEntry>>>,
     pub(super) reference_ptr:usize,
     pub(super) forecast_revision:u64,
-    pub(super) model_signature:Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>)>,
+    pub(super) model_signature:Option<(u64,u32,Option<u64>,Option<u64>,[Option<u64>;6],bool,bool,Option<[u64;6]>,Option<String>,Vec<String>,(bool,bool,bool))>,
     pub(super) trainer_level:Option<u32>,
     pub(super) outland_catalog:Option<Vec<crate::native_atlas_models::OutlandTier>>,
     pub(super) roster:Option<Arc<Vec<native_hunts::PokemonInfo>>>,

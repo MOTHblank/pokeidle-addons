@@ -326,6 +326,7 @@ pub(super) fn pt<'a>(en: &'a str) -> &'a str {
         "Catalog sale value" => "Valor de venda (catálogo)",
         "MKT sale value" => "Valor de venda no MKT",
         "MKT estimate" => "MKT estimado",
+        "Shiny sacrifice boost" => "Bônus de sacrifício shiny",
         "Base chance per evolution stone" => "Chance base por pedra evolutiva",
         "Estimated MKT NPC buyback for a non-shiny quality-1 capture, using its caught level. Not RMT player-market prices." => "Estimativa de venda ao MKT: Pokémon comum, qualidade 1, nível real de captura. Não são os preços de vendas no RMT.",
         "Filters & sorting" => "Filtros e classificação",
