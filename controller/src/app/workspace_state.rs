@@ -54,6 +54,7 @@ pub(super) struct WorkspaceState {
     pub(super) hunt_subtab: HuntSubtab,
     pub(super) hunt_page: usize,
     pub(super) boss_selected: [String;4],
+    pub(super) boss_filters: [super::boss_panel::BossFilters;4],
     /// Immediate UI acknowledgement while the native worker adopts a boss request.
     pub(super) boss_start_pending: [Option<(String, bool, Instant)>;4],
     pub(super) boss_action_error: [Option<String>;4],
@@ -100,6 +101,7 @@ impl Default for WorkspaceState {
             hunt_subtab: HuntSubtab::Explorer,
             hunt_page: 0,
             boss_selected: std::array::from_fn(|_| String::new()),
+            boss_filters: std::array::from_fn(|_| Default::default()),
             boss_start_pending: std::array::from_fn(|_| None),
             boss_action_error: std::array::from_fn(|_| None),
             boss_stop_pending: std::array::from_fn(|_| None),
