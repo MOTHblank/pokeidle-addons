@@ -852,6 +852,22 @@ impl PartyDrag {
     }
 }
 
+#[cfg(test)]
+mod party_order_tests {
+    use super::*;
+    #[test]
+    fn party_drag_only_targets_other_occupied_slots_in_same_account() {
+        let drag=PartyDrag{account:1,pokemon_id:42,slot:0};
+        let target=native_hunts::PokemonInfo{id:7,slot:Some(2),..Default::default()};
+        let command=drag.swap(1,&target).unwrap();
+        assert_eq!(command.wire(),serde_json::json!({"t":"team.move","pokemonId":42,"slot":2}));
+        assert!(drag.swap(0,&target).is_none());
+        assert!(drag.swap(1,&native_hunts::PokemonInfo{id:42,slot:Some(0),..Default::default()}).is_none());
+        assert!(drag.swap(1,&native_hunts::PokemonInfo{id:9,slot:None,..Default::default()}).is_none());
+        assert!(drag.swap(1,&native_hunts::PokemonInfo{id:9,slot:Some(0),..Default::default()}).is_none());
+    }
+}
+
 fn draw_overview_team_menu(
     app: &mut ControllerApp,
     ui: &mut egui::Ui,
@@ -932,7 +948,8 @@ fn draw_overview_team_menu(
             let (status,color)=if !fresh {(tr("No live connection").to_owned(),WARN)}
                 else if waiting {(tr("Waiting for party order confirmation").to_owned(),ACCENT)}
                 else if let Some(error)=&view.party_move_error {(tr_dynamic(error.clone()),WARN)}
-                else if !cooldown.is_zero() {(tr("Party order saved").to_owned(),GOOD)}
+                else if !cooldown.is_zero() && view.party_move_confirmed {(tr("Party order saved").to_owned(),GOOD)}
+                else if !cooldown.is_zero() {(tr("Party reorder cooldown").to_owned(),DIM)}
                 else {(tr("Ready to reorder").to_owned(),DIM)};
             ui.horizontal(|ui| {
                 ui.label(RichText::new(status).size(10.0).color(color));
@@ -952,7 +969,8 @@ fn draw_overview_team_menu(
                 let pending=pending_id==Some(pokemon.id);
                 let usable=overview_team_member_usable(view,pokemon);
                 let can_switch=fresh && pending_id.is_none() && !waiting && !active && usable;
-                let label=format!("{}{}{} · Lv. {}",
+                let label=format!("{}{}{}{} · Lv. {}",
+                    if active {"● "} else {""},
                     if pending {"… "} else {""},
                     if pokemon.shiny {"★ "} else {""},
                     compact_text(&pokemon.name,20),pokemon.level);

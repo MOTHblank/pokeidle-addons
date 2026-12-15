@@ -222,6 +222,7 @@ pub struct HuntView {
     pub party_move_pending: Option<PartyMove>,
     pub party_move_until: Option<Instant>,
     pub party_move_error: Option<String>,
+    pub party_move_confirmed: bool,
     /// True only after a complete server-provided pokemons roster, not
     /// inferred from partial pkMud updates or a previously online session.
     pub roster_ready: bool,
@@ -525,12 +526,14 @@ impl HuntIntel {
             return Err("Party changed; drag again using the current order".into());
         }
         self.view.party_move_pending=Some(move_);
+        self.view.party_move_confirmed=false;
         self.view.party_move_until=Some(move_.sent+PARTY_MOVE_COOLDOWN);
         self.view.party_move_error=None;
         Ok(())
     }
     pub(crate) fn party_move_failed(&mut self,message:&str) {
         self.view.party_move_pending=None;
+        self.view.party_move_confirmed=false;
         self.view.party_move_error=Some(message.into());
     }
     fn expire_party_move(&mut self,now:Instant) {
@@ -567,6 +570,7 @@ impl HuntIntel {
             if self.pokemon.get(&p.pokemon_id).and_then(|p|p.slot)==Some(p.slot) &&
                 self.pokemon.get(&p.target_id).and_then(|p|p.slot)==Some(p.from_slot) {
                 self.view.party_move_pending=None;
+                self.view.party_move_confirmed=true;
                 self.view.party_move_error=None;
             }
         }
@@ -678,6 +682,7 @@ impl HuntIntel {
         // reconnect; never reuse cached settings from a previous socket.
         self.view.automation=None;
         self.view.party_move_pending=None;
+        self.view.party_move_confirmed=false;
         self.view.party_move_error=None;
         // Keep the local cooldown across reconnects; no request is replayed.
         self.view.seasonal_type=None;
@@ -1502,6 +1507,7 @@ impl HuntIntel {
                 // A welcome replaces the account snapshot. Never carry timed
                 // modifiers from a previous login when an older shard omits them.
                 self.view.party_move_pending=None;
+                self.view.party_move_confirmed=false;
                 self.view.party_move_error=None;
                 self.bonus_xp=None;
                 self.view.bonuses.delayed_xp_target=None;
@@ -2086,6 +2092,7 @@ mod tests {
         assert!(intel.view.party_move_pending.is_some());
         intel.ingest_value(&serde_json::json!({"t":"estado","estado":{"pkMud":[{"id":7,"slot":0}]}}),now);
         assert!(intel.view.party_move_pending.is_none());
+        assert!(intel.view.party_move_confirmed);
         assert_eq!(intel.view.active_pokemon.as_ref().map(|p|p.id),Some(42));
         let reverse=PartyMove{pokemon_id:42,from_slot:2,target_id:7,slot:0,sent:now+Duration::from_secs(11)};
         assert!(intel.request_party_move(reverse).is_ok());
@@ -2110,6 +2117,7 @@ mod tests {
             {"k":"aviso","msg":"ev.ordemEquipeEspera","params":{"s":4}}]}),refused_at);
         assert_eq!(intel.view.party_move_until,Some(now+Duration::from_secs(5)));
         assert!(intel.view.party_move_pending.is_none());
+        assert!(!intel.view.party_move_confirmed);
         assert!(intel.view.party_move_error.is_some());
         assert_eq!(intel.pokemon[&1].slot,Some(0));
         assert!(intel.request_party_move(PartyMove{sent:now+Duration::from_secs(4),..request}).is_err());
