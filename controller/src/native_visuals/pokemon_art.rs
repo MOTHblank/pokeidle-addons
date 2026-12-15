@@ -80,13 +80,17 @@ fn catalog(client: &Client, root: &Path, name: &str, path: &str) -> Option<Value
 
 fn merge_species(map: &mut BTreeMap<u64, u64>, document: &Value, key: &str) {
     let Some(entries) = document.get(key).and_then(Value::as_array) else { return };
+    let mut entries:Vec<_>=entries.iter().collect();
+    entries.sort_by_key(|entry|entry.get("pokeId").and_then(Value::as_u64)
+        .is_none_or(|id|crate::native_species::canonical_species_id(id)==id));
     for entry in entries {
         if let (Some(species), Some(looktype)) = (
             entry.get("pokeId").and_then(Value::as_u64),
             entry.get("looktype").and_then(Value::as_u64),
         ) {
             if species > 0 && looktype > 1 && looktype < 100_000 {
-                map.insert(species, looktype);
+                let species=crate::native_species::canonical_species_id(species);
+                if species>0 {map.insert(species,looktype);}
             }
         }
     }
@@ -125,7 +129,7 @@ fn species_looktype(client: &Client, root: &Path, species: u64) -> Option<u64> {
         if resolved.is_empty() { return None; }
         *index = Some(resolved);
     }
-    index.as_ref()?.get(&species).copied()
+    index.as_ref()?.get(&crate::native_species::canonical_species_id(species)).copied()
 }
 
 fn marker_slot(atlas: &Value, looktype: u64) -> Option<(String, u32, u32, u32)> {

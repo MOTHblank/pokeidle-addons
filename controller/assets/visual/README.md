@@ -53,3 +53,7 @@ A tabela `upstream-hoenn-economy.tsv` contém 120 valores base de venda e chance
 ### Limites do cache em disco
 
 O cache visual compartilhado tem orçamento de 64 MiB e 4.096 arquivos reconhecidos. Na inicialização, o worker remove fontes antigas `outfit-<id>.img/.json` e temporários abandonados; imagens finais e catálogos compartilhados são mantidos por recência de acesso. Novos outfits são baixados somente em memória para extrair a imagem estática. A gravação é opcional quando não há espaço ou a limpeza falha. Nenhum perfil Firefox, histórico, login ou configuração é removido. Arquivos desconhecidos e subpastas não são tocados.
+
+### Identidade e precedência dos catálogos
+
+`native_species.rs` centraliza aliases Hoenn (13000–13999) e Outland legado (10501–10547), sem alterar IDs de instância, looktypes ou formas distintas. A arte Outland herda o looktype da espécie base quando conhecido. O Atlas mescla campos parciais dos catálogos e aplica overrides de auditoria antes das planilhas v1.542.6, como `carregarCatalogoEspecies` no jogo; a herança Outland ocorre depois. Espécies sem planilha mantêm os golpes mesclados do catálogo.

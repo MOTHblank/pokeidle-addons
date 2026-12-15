@@ -3,15 +3,13 @@
 //! Other-hunt projections are explicitly scenario comparisons, NOT combat forecasts.
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-/// Upstream v1.542.6 retired only the 13000..14000 Hoenn aliases.
-/// Other custom IDs (including 14xxx forms), instance IDs and looktypes
-/// must remain untouched.
-pub(crate) const fn canonical_species_id(id: u64) -> u64 {
-    if id >= 13_000 && id < 14_000 { id - 13_000 } else { id }
-}
+pub(crate) use crate::native_species::{
+    canonical_species_id,game_species_looktype,game_species_dex_sprite,game_species_id_by_name,
+};
+use crate::native_species::species_id_from_hunt_name;
 
 #[derive(Clone, Debug, Default)]
 pub struct HuntSpecies {
@@ -31,70 +29,6 @@ pub struct HuntEntry {
     pub looktype: Option<u64>,
     pub species: Vec<HuntSpecies>,
 }
-// PokéIdle has its own species identifiers (including alternate forms), and
-// they are not restricted to the National Pokédex range. This compact table
-// is copied from the game's upstream sprite patch catalog.
-#[derive(Default)]
-struct GameSpeciesArt {
-    looktypes: BTreeMap<u64, u64>,
-    names: Vec<(String, u64)>,
-}
-
-fn species_art_catalog() -> &'static GameSpeciesArt {
-    static CATALOG: OnceLock<GameSpeciesArt> = OnceLock::new();
-    CATALOG.get_or_init(|| {
-        let mut catalog = GameSpeciesArt::default();
-        for line in include_str!("../assets/visual/pokedex-names.tsv").lines() {
-            if line.starts_with('#') { continue; }
-            let mut fields = line.splitn(3, '\t');
-            let (Some(id), Some(looktype), Some(name)) =
-                (fields.next(), fields.next(), fields.next()) else { continue };
-            let (Ok(id), Ok(looktype)) = (id.parse::<u64>(), looktype.parse::<u64>())
-                else { continue };
-            if id == 0 || looktype == 0 { continue; }
-            let normalized = normalized_species_name(name);
-            if normalized.is_empty() { continue; }
-            catalog.looktypes.insert(id, looktype);
-            catalog.names.push((format!(" {normalized} "), id));
-        }
-        catalog
-    })
-}
-
-pub fn game_species_looktype(id: u64) -> Option<u64> {
-    let catalog = species_art_catalog();
-    catalog.looktypes.get(&id).or_else(|| catalog.looktypes.get(&canonical_species_id(id))).copied()
-}
-
-/// Normal and alternate PokéIdle species IDs can share the same sprite
-/// looktype. Only *after* this explicit mapping do we use a Pokédex CDN.
-pub fn game_species_dex_sprite(id: u64) -> Option<u64> {
-    let looktype = game_species_looktype(id)?;
-    (60001..=61025).contains(&looktype).then_some(looktype - 60000)
-}
-
-fn normalized_species_name(name: &str) -> String {
-    name.chars().map(|ch| {
-        if ch.is_ascii_alphanumeric() { ch.to_ascii_lowercase() } else { ' ' }
-    }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-// Name lookup is only a fallback if the game's confirmed hunt catalog did
-// not include its species ID. Resolve full form names before base names.
-fn species_id_from_hunt_name(name: &str) -> Option<u64> {
-    let normalized = format!(" {} ", normalized_species_name(name));
-    species_art_catalog().names.iter()
-        .filter(|(needle, _)| normalized.contains(needle))
-        .max_by_key(|(needle, _)| needle.len())
-        .map(|(_, id)| canonical_species_id(*id))
-}
-
-/// Resolve a named boss to the same bundled game species-art catalog
-/// already used for Hunt Atlas. No network or UI reference load required.
-pub fn game_species_id_by_name(name: &str) -> Option<u64> {
-    species_id_from_hunt_name(name)
-}
-
 /// A hunt represents one species. Use the game's ID directly, rather than
 /// treating its spawn list as a weighted draw or reading the current enemy.
 pub fn representative_hunt_species(hunt: &HuntEntry) -> Option<u64> {
@@ -2055,14 +1989,14 @@ mod tests {
         hunt.species = vec![HuntSpecies { id: 2006, weight: 10.0 }];
         assert_eq!(representative_hunt_species(&hunt), Some(2006));
         hunt.species = vec![HuntSpecies { id: 10501, weight: 10.0 }];
-        assert_eq!(representative_hunt_species(&hunt), Some(10501));
+        assert_eq!(representative_hunt_species(&hunt), Some(2001));
         assert_eq!(species_id_from_hunt_name("Mewtwo Cave"), Some(150));
         assert_eq!(species_id_from_hunt_name("Scyther's Nest"), Some(123));
         assert_eq!(species_id_from_hunt_name("empty clearing"), None);
     }
 
     #[test]
-    fn hoenn_aliases_normalize_without_touching_other_species_families() {
+    fn documented_aliases_normalize_without_touching_other_species_families() {
         for (old, new) in [(13_252, 252), (13_280, 280), (13_999, 999),
             (12_999, 12_999), (14_000, 14_000), (14_009, 14_009),
             (2006, 2006), (60025, 60025)] {
@@ -2080,6 +2014,14 @@ mod tests {
         assert_eq!(view.hunt_art_species, Some(252));
         assert_eq!(view.wild.as_ref().and_then(|w| w.species_id), Some(280));
         assert!(view.pokemon_roster.iter().any(|p| p.id==13252 && p.species_id==Some(252)));
+        intel.ingest(r#"{"t":"welcome","hunts":[{"slug":"legacy-outland","e":[[10506,1]]}],
+            "estado":{"huntSlug":"legacy-outland","pokemons":[{"id":10506,"pokeId":10506,"looktype":10506,"nome":"Furious Scyther"}],
+            "selvagem":{"slot":1,"speciesId":10506,"nome":"Furious Scyther","hp":10}}}"#, Instant::now());
+        let view=intel.snapshot();
+        assert_eq!(view.hunts[0].species[0].id,2006);
+        assert_eq!(view.hunt_art_species,Some(2006));
+        assert_eq!(view.wild.as_ref().and_then(|w|w.species_id),Some(2006));
+        assert!(view.pokemon_roster.iter().any(|p|p.id==10506 && p.species_id==Some(2006) && p.looktype==Some(10506)));
     }
 
     #[test]
@@ -2094,7 +2036,6 @@ mod tests {
         assert_eq!(game_species_looktype(14448), Some(60448));
         assert_eq!(game_species_dex_sprite(14448), Some(448));
         // New upstream visual IDs may be added without invalidating older mappings.
-        assert!(species_art_catalog().looktypes.len() >= 944);
         assert_eq!(game_species_looktype(0), None);
         assert_eq!(species_id_from_hunt_name("Furious Scyther hunt"), Some(2006));
     }

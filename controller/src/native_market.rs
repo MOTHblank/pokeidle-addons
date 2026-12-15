@@ -1623,6 +1623,20 @@ mod tests {
             "id":9123,"qtd":1,"preco":35,"moeda":"gold"}));
     }
     #[test]
+    fn market_species_filter_normalizes_legacy_outland_without_collapsing_forms() {
+        let listing=json!({"id":9124,"preco":3,"qtd":1,"vendedor":"Other",
+            "ficha":{"speciesId":10506,"shiny":false,"potencia":3}});
+        let offer=Offer::from_listing(&listing,"pokemon",0,"gold",Instant::now()).unwrap();
+        let rule=BuyRule{kind:"pokemon_any".into(),currency:"gold".into(),
+            enabled:true,buy_max:5,species_id:2006,..Default::default()};
+        assert!(offer.matches(&rule,"Me",clock_ms()));
+        assert!(!offer.matches(&BuyRule{species_id:123,..rule.clone()},"Me",clock_ms()));
+        let current=json!({"id":9125,"preco":3,"qtd":1,"vendedor":"Other",
+            "ficha":{"speciesId":2006,"shiny":false,"potencia":3}});
+        let offer=Offer::from_listing(&current,"pokemon",0,"gold",Instant::now()).unwrap();
+        assert!(offer.matches(&BuyRule{species_id:10506,..rule},"Me",clock_ms()));
+    }
+    #[test]
     fn shiny_pokemon_rule_buys_with_gems_not_coins() {
         let now=Instant::now();
         let shiny=json!({"id":9124,"preco":3,"qtd":1,"vendedor":"Other",
