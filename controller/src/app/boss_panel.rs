@@ -2003,7 +2003,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
 mod tests {
     use super::{
         boss_card_state, boss_name_limit, history_range, leave_confirmation_valid,
-        loot_age, BossCardState, BOSS_HISTORY_PAGE_SIZE,
+        filtered_bosses, loot_age, BossCardState, BossFilters, BossSort, BOSS_HISTORY_PAGE_SIZE,
     };
     use crate::native_boss::{BossEntry, BossView};
     use crate::native_hunts::HuntView;
