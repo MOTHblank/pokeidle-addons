@@ -39,7 +39,7 @@ fn history_chart(
 ) {
     egui::Frame::new().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER))
         .corner_radius(8.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-            ui.label(RichText::new(title).size(11.0).strong().color(TEXT));
+            ui.label(RichText::new(title).size(crate::app::typography::SECONDARY).strong().color(TEXT));
             let peak = samples.iter().filter_map(metric).fold(None::<f64>, |best, value| {
                 if !value.is_finite() { return best; }
                 Some(best.unwrap_or(value).max(value))
@@ -47,7 +47,7 @@ fn history_chart(
             ui.label(RichText::new(match peak {
                 Some(value) => format!("{}: {value:.1} {unit}", tr("Observed peak")),
                 None => format!("{}: —", tr("Observed peak")),
-            }).size(10.0).color(MUTED));
+            }).size(crate::app::typography::CAPTION).color(MUTED));
             let width = ui.available_width().max(120.0);
             let (rect, response) = ui.allocate_exact_size(
                 egui::vec2(width, 86.0), egui::Sense::hover()
@@ -57,7 +57,7 @@ fn history_chart(
             let last = samples.iter().rev().find_map(|point| point.at);
             let (Some(first), Some(last), Some(peak)) = (first, last, peak) else {
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER,
-                    tr("Collecting samples"), egui::FontId::proportional(11.0), DIM);
+                    tr("Collecting samples"), egui::FontId::proportional(crate::app::typography::SECONDARY), DIM);
                 return;
             };
             let span = last.saturating_duration_since(first).as_secs_f32().max(0.001);
@@ -109,9 +109,9 @@ fn history_chart(
                 }
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("-{:.0}s", span)).size(9.0).color(DIM));
+                ui.label(RichText::new(format!("-{:.0}s", span)).size(crate::app::typography::MICRO).color(DIM));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(tr("Latest sample")).size(9.0).color(DIM));
+                    ui.label(RichText::new(tr("Latest sample")).size(crate::app::typography::MICRO).color(DIM));
                 });
             });
         });
@@ -125,10 +125,10 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
     egui::Frame::new().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER))
         .corner_radius(10.0).inner_margin(egui::Margin::same(14)).show(ui, |ui| {
             ui.label(RichText::new(tr("Developer capture"))
-                .size(14.0).strong().color(TEXT));
+                .size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
             ui.label(RichText::new(tr(
                 "Start an explicit 1-second recording to capture CPU, RAM and thread activity while switching pages, using other applications or minimizing to the tray. It continues until stopped, with a bounded one-hour timeline."
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
             ui.add_space(8.0);
             if app.recording.is_none() {
                 if ui.button(tr("Start performance recording")).clicked() {
@@ -179,7 +179,7 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 }
                 ui.label(RichText::new(tr(
                     "Export includes manually entered marker labels. Review them before sharing a report."
-                )).size(10.0).color(DIM));
+                )).size(crate::app::typography::CAPTION).color(DIM));
                 let current = recording.snapshot();
                 if let Some(snapshot) = current {
                     ui.add_space(12.0);
@@ -219,10 +219,10 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         ui.label(RichText::new(format!(
                             "{}: {peak_system:.1}% {} · {peak_core:.1}% {}",
                             tr("Highest recorded CPU"), tr("system"), tr("one core")
-                        )).size(11.0).strong().color(TEXT));
+                        )).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                         ui.label(RichText::new(tr(
                             "Highest CPU intervals (system scale plus nearest sampled thread; thread CPU is one-core scale)"
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                         let now = std::time::Instant::now();
                         for (at, system_cpu, core_cpu) in cpu_peaks.iter().take(6) {
                             let closest = snapshot.thread_history.iter()
@@ -244,7 +244,7 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                                 "-{:.0}s · {system_cpu:.1}% {} · {core_cpu:.1}% {} · {thread}",
                                 now.saturating_duration_since(*at).as_secs_f64(),
                                 tr("system"), tr("one core")
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                         }
                     }
                     let mut top_threads = std::collections::HashMap::<u64, (String, f64)>::new();
@@ -260,22 +260,22 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     if !top_threads.is_empty() {
                         ui.add_space(8.0);
                         ui.label(RichText::new(tr("Highest thread CPU over capture"))
-                            .size(11.0).strong().color(TEXT));
+                            .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                         for (id, (name, peak)) in top_threads.iter().take(8) {
                             ui.label(RichText::new(format!(
                                 "{name} · #{id} · {peak:.1}%"
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                         }
                     }
                 } else {
                     ui.label(RichText::new(tr("Recording snapshot currently busy"))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
 
                 if !recording.page_timings.is_empty() {
                     ui.add_space(10.0);
                     ui.label(RichText::new(tr("UI cost by page during capture"))
-                        .size(11.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                     let mut rows: Vec<_> = recording.page_timings.iter().collect();
                     rows.sort_unstable_by(|a, b|
                         b.1.p95_ms().total_cmp(&a.1.p95_ms()));
@@ -285,20 +285,20 @@ fn draw_recording_section(app: &mut ControllerApp, ui: &mut egui::Ui) {
                             name, tr("Average"), times.average_ms(),
                             times.p95_ms(), tr("Peak"), times.maximum_ms,
                             tr("Passes"), times.passes
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                     }
                 }
 
                 if !recording.markers.is_empty() {
                     ui.add_space(10.0);
                     ui.label(RichText::new(tr("Recording events"))
-                        .size(11.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                     let now = std::time::Instant::now();
                     for marker in recording.markers.iter().rev().take(10) {
                         ui.label(RichText::new(format!(
                             "-{:.0}s · {}", now.saturating_duration_since(marker.at).as_secs_f64(),
                             marker.label
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                     }
                 }
             }
@@ -319,10 +319,10 @@ pub(super) fn draw_diagnostics_panel(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             ui.label(RichText::new(tr("Performance diagnostics"))
-                .size(17.0).strong().color(TEXT));
+                .size(crate::app::typography::METRIC).strong().color(TEXT));
             ui.label(RichText::new(tr(
                 "Live sampling starts only when you enable it here and turns off when you leave this page. Explicit developer recordings continue across pages and tray until you stop them."
-            )).size(11.0).color(MUTED));
+            )).size(crate::app::typography::SECONDARY).color(MUTED));
             ui.add_space(8.0);
             let recording_running = app.recording.as_ref()
                 .is_some_and(crate::diagnostics_recording::RecordingSession::is_running);
@@ -362,7 +362,7 @@ pub(super) fn draw_diagnostics_panel(
             });
             ui.label(RichText::new(tr(
                 "When live diagnostics is off there is no live OS sampling. A developer recording is separate and is always shown above while it is active."
-            )).size(10.0).color(DIM));
+            )).size(crate::app::typography::CAPTION).color(DIM));
             ui.add_space(10.0);
             draw_recording_section(app, ui);
             ui.add_space(12.0);
@@ -370,13 +370,13 @@ pub(super) fn draw_diagnostics_panel(
             if !app.diagnostics_enabled {
                 ui.label(RichText::new(tr(
                     "Live diagnostics are off. Enable them above to begin foreground sampling."
-                )).size(11.0).color(MUTED));
+                )).size(crate::app::typography::SECONDARY).color(MUTED));
                 return;
             }
             if !active {
                 ui.label(RichText::new(tr(
                     "Live diagnostics are enabled but inactive until this window is focused."
-                )).size(11.0).color(WARN));
+                )).size(crate::app::typography::SECONDARY).color(WARN));
                 return;
             }
 
@@ -486,10 +486,10 @@ pub(super) fn draw_diagnostics_panel(
             }
 
             if paused {
-                ui.label(RichText::new(tr("Sampling paused")).size(11.0).color(WARN));
+                ui.label(RichText::new(tr("Sampling paused")).size(crate::app::typography::SECONDARY).color(WARN));
             } else {
                 ui.label(RichText::new(tr("Every 2 seconds · up to 60 timestamped samples · thread inspection runs asynchronously"))
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
             }
             ui.add_space(12.0);
 
@@ -497,7 +497,7 @@ pub(super) fn draw_diagnostics_panel(
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                     ui.label(RichText::new(tr("Controller process"))
-                        .size(13.0).strong().color(TEXT));
+                        .size(crate::app::typography::BODY).strong().color(TEXT));
                     ui.add_space(7.0);
                     let cpu_system = sample.and_then(|s| s.cpu_system_percent);
                     let cpu_core = sample.and_then(|s| s.cpu_percent);
@@ -519,7 +519,7 @@ pub(super) fn draw_diagnostics_panel(
                     ui.add_space(6.0);
                     ui.label(RichText::new(tr(
                         "CPU (system) normalizes process CPU across logical processors and is the closest inexpensive comparison to Task Manager. Windows Task Manager can still differ under CPU boost because it uses Processor Utility. Working set includes shared resident pages; Private commit is committed private memory, not private working set. Firefox is a separate process."
-                    )).size(10.0).color(DIM));
+                    )).size(crate::app::typography::CAPTION).color(DIM));
                 });
 
             ui.add_space(12.0);
@@ -536,25 +536,25 @@ pub(super) fn draw_diagnostics_panel(
                     .stroke(egui::Stroke::new(1.0, BORDER))
                     .inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                         ui.label(RichText::new(tr("Top CPU threads"))
-                            .size(13.0).strong().color(TEXT));
+                            .size(crate::app::typography::BODY).strong().color(TEXT));
                         ui.label(RichText::new(tr(
                             "Optional OS thread inspection every 15 seconds. CPU is percent of one core; new threads need two readings. Names may be generic, especially on Windows."
-                        )).size(10.0).color(MUTED));
+                        )).size(crate::app::typography::CAPTION).color(MUTED));
                         ui.add_space(7.0);
                         if threads_unavailable {
                             ui.label(RichText::new(tr("Thread inspection unavailable"))
-                                .size(10.0).color(WARN));
+                                .size(crate::app::typography::CAPTION).color(WARN));
                         } else if hot_threads.is_empty() {
                             ui.label(RichText::new(tr("Collecting thread CPU baseline"))
-                                .size(10.0).color(DIM));
+                                .size(crate::app::typography::CAPTION).color(DIM));
                         } else {
                             for thread in &hot_threads {
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.label(RichText::new(&thread.name).size(11.0).strong().color(TEXT))
+                                    ui.label(RichText::new(&thread.name).size(crate::app::typography::SECONDARY).strong().color(TEXT))
                                         .on_hover_text(format!("TID {}", thread.id));
                                     ui.label(RichText::new(format!(
                                         "#{} · {:.1}%", thread.id, thread.cpu_percent
-                                    )).size(10.0).color(ACCENT));
+                                    )).size(crate::app::typography::CAPTION).color(ACCENT));
                                 });
                                 let fraction = (thread.cpu_percent / 100.0).clamp(0.0, 1.0) as f32;
                                 ui.add(egui::ProgressBar::new(fraction)
@@ -568,7 +568,7 @@ pub(super) fn draw_diagnostics_panel(
             egui::Frame::new().fill(PANEL).corner_radius(10.0)
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                    ui.label(RichText::new(tr("UI work")).size(13.0).strong().color(TEXT));
+                    ui.label(RichText::new(tr("UI work")).size(crate::app::typography::BODY).strong().color(TEXT));
                     ui.horizontal_wrapped(|ui| {
                         runtime_chip(ui, tr("Last UI pass"),
                             &last_frame_ms.map(|ms| format!("{ms:.2} ms"))
@@ -588,7 +588,7 @@ pub(super) fn draw_diagnostics_panel(
                     });
                     ui.add_space(7.0);
                     ui.label(RichText::new(tr("Observed UI stages"))
-                        .size(11.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                     ui.horizontal_wrapped(|ui| {
                         runtime_chip(ui, tr("UI preparation"),
                             &preflight_ms.map(|ms| format!("{ms:.2} ms"))
@@ -608,7 +608,7 @@ pub(super) fn draw_diagnostics_panel(
                     });
                     ui.label(RichText::new(tr(
                         "UI pass includes preparation, rendering and housekeeping; it is not GPU frame time or game-worker CPU. Probe timings expose diagnostics overhead."
-                    )).size(10.0).color(DIM));
+                    )).size(crate::app::typography::CAPTION).color(DIM));
                 });
 
             ui.add_space(12.0);
@@ -616,7 +616,7 @@ pub(super) fn draw_diagnostics_panel(
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                     ui.label(RichText::new(tr("Kick HLS network"))
-                        .size(13.0).strong().color(TEXT));
+                        .size(crate::app::typography::BODY).strong().color(TEXT));
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         runtime_chip(ui, tr("Session transferred"), &mib(network.bytes), ACCENT);
@@ -627,27 +627,27 @@ pub(super) fn draw_diagnostics_panel(
                     ui.add_space(8.0);
                     for row in &network.rows {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(&row.account).size(11.0).strong().color(TEXT));
+                            ui.label(RichText::new(&row.account).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             ui.label(RichText::new(format!(
                                 "{} {} · {} {} · {} {}",
                                 mib(row.bytes), tr("total"),
                                 mib(row.last_minute), tr("last minute"),
                                 row.channels, tr("channels")
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                         });
                     }
                     if operational.kick_busy > 0 {
                         ui.label(RichText::new(format!(
                             "{}: {}", tr("Kick readings skipped (busy)"), operational.kick_busy
-                        )).size(10.0).color(WARN));
+                        )).size(crate::app::typography::CAPTION).color(WARN));
                     } else if network.rows.is_empty() {
                         ui.label(RichText::new(tr("No active Kick sessions"))
-                            .size(10.0).color(DIM));
+                            .size(crate::app::typography::CAPTION).color(DIM));
                     }
                     ui.add_space(6.0);
                     ui.label(RichText::new(tr(
                         "Only measured Kick HLS payload is included. Game socket, HTTP overhead, and Firefox network traffic are not measured here."
-                    )).size(10.0).color(DIM));
+                    )).size(crate::app::typography::CAPTION).color(DIM));
                 });
 
             ui.add_space(12.0);
@@ -655,16 +655,16 @@ pub(super) fn draw_diagnostics_panel(
                 .stroke(egui::Stroke::new(1.0, BORDER))
                 .inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                     ui.label(RichText::new(tr("Native worker queues"))
-                        .size(13.0).strong().color(TEXT));
+                        .size(crate::app::typography::BODY).strong().color(TEXT));
                     ui.label(RichText::new(tr(
                         "Existing queue snapshots, not per-feature CPU usage. Collected only on diagnostics ticks."
-                    )).size(10.0).color(DIM));
+                    )).size(crate::app::typography::CAPTION).color(DIM));
                     ui.add_space(8.0);
                     for game in &operational.game {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(format!(
                                 "{} {} · {}", tr("Profile"), game.slot + 1, game.phase
-                            )).size(11.0).strong().color(TEXT));
+                            )).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                             ui.label(RichText::new(format!(
                                 "{}: {} · {}: {} · {}: {} · {}: {} · {}: {}",
                                 tr("Capture queue"), game.capture_queued,
@@ -672,32 +672,32 @@ pub(super) fn draw_diagnostics_panel(
                                 tr("Automation pending"), if game.automation_pending { tr("Yes") } else { tr("No") },
                                 tr("Market pending"), if game.market_pending { tr("Yes") } else { tr("No") },
                                 tr("Restock pending"), if game.restock_pending { tr("Yes") } else { tr("No") },
-                            )).size(10.0).color(MUTED));
+                            )).size(crate::app::typography::CAPTION).color(MUTED));
                         });
                     }
                     if operational.game_busy > 0 {
                         ui.label(RichText::new(format!(
                             "{}: {}", tr("Game readings skipped (busy)"), operational.game_busy
-                        )).size(10.0).color(WARN));
+                        )).size(crate::app::typography::CAPTION).color(WARN));
                     } else if operational.game.is_empty() {
-                        ui.label(RichText::new(tr("No native game sessions")).size(10.0).color(DIM));
+                        ui.label(RichText::new(tr("No native game sessions")).size(crate::app::typography::CAPTION).color(DIM));
                     }
                     ui.add_space(8.0);
                     ui.label(RichText::new(tr("Kick worker pools"))
-                        .size(11.0).strong().color(TEXT));
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT));
                     for (name, pool) in [
                         (tr("Channel workers"), operational.kick_channels),
                         (tr("HLS workers"), operational.kick_hls),
                     ] {
                         if let Some(pool) = pool {
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(name).size(10.0).strong().color(TEXT));
+                                ui.label(RichText::new(name).size(crate::app::typography::CAPTION).strong().color(TEXT));
                                 ui.label(RichText::new(format!(
                                     "{}: {} · {}: {} · {}: {}",
                                     tr("Workers"), pool.workers,
                                     tr("Idle"), pool.idle,
                                     tr("Queued"), pool.pending
-                                )).size(10.0).color(MUTED));
+                                )).size(crate::app::typography::CAPTION).color(MUTED));
                             });
                         }
                     }

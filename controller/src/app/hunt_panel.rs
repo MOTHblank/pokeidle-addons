@@ -62,12 +62,12 @@ fn draw_atlas_aoe_checkbox(app:&mut ControllerApp,ui:&mut egui::Ui){
         .corner_radius(8.0).inner_margin(egui::Margin::symmetric(12,7))
         .show(ui,|ui|{
             ui.horizontal_wrapped(|ui|{
-                ui.label(RichText::new(account_name.as_str()).size(11.0).strong().color(TEXT));
+                ui.label(RichText::new(account_name.as_str()).size(crate::app::typography::SECONDARY).strong().color(TEXT));
                 ui.checkbox(&mut aoe_enabled,tr("My Pokémon has AoE"))
                     .on_hover_text(tr("Check only if this account's active Pokémon has AoE. The checkbox changes Hunt Atlas simulations, not game settings."));
                 ui.label(RichText::new(tr(
                     "Off by default · per-account · applies to every Hunt Atlas estimate"
-                )).size(10.0).color(MUTED));
+                )).size(crate::app::typography::CAPTION).color(MUTED));
             });
         });
     if aoe_enabled!=app.ui_options.atlas_aoe_enabled[index] {
@@ -130,11 +130,11 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
     if app.hunt_reference_busy {
         ui.label(RichText::new(tr("Loading Pokémon data..."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     } else if let Some(error) = app.hunt_reference_error.clone() {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{}: {}",
-                tr("Pokémon data unavailable"), error)).size(10.0).color(WARN));
+                tr("Pokémon data unavailable"), error)).size(crate::app::typography::CAPTION).color(WARN));
             if ui.small_button(tr("Retry")).clicked() {
                 app.hunt_reference_error = None;
             }
@@ -149,10 +149,10 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
             .corner_radius(9.0).inner_margin(egui::Margin::same(14))
             .show(ui,|ui|{
                 ui.label(RichText::new(tr("Hunt data unavailable"))
-                    .size(15.0).strong().color(TEXT));
+                    .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
                 ui.label(RichText::new(
                     tr("Start this account to load unlocked hunts, battle measurements and Pokémon.")
-                ).size(11.0).color(MUTED));
+                ).size(crate::app::typography::SECONDARY).color(MUTED));
                 ui.horizontal_wrapped(|ui|{
                     let starting=app.runtimes[index].game.child.is_some()
                         || app.runtimes[index].game.orphaned_pid.is_some()
@@ -161,7 +161,7 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         || app.runtimes[index].session.native_handoff_busy;
                     if starting {
                         ui.label(RichText::new(tr("Account starting or waiting for sign-in"))
-                            .size(11.0).color(WARN));
+                            .size(crate::app::typography::SECONDARY).color(WARN));
                     } else if app.accounts[index].enabled {
                         if ui.button(tr("Start account")).clicked(){
                             app.launch_one(app.runtimes[index].game.profile);
@@ -200,19 +200,19 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
         let color=if live{GOOD}else{WARN};
         crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,color,
             RichText::new(if live {tr("Game connected")}else{tr("Game stale")})
-                .size(11.0).strong().color(color));
+                .size(crate::app::typography::SECONDARY).strong().color(color));
         if let Some(received)=status.last_received {
             ui.label(RichText::new(tr_dynamic(format!("Last game packet: {}s ago",
-                received.elapsed().as_secs()))).size(10.0).color(MUTED));
+                received.elapsed().as_secs()))).size(crate::app::typography::CAPTION).color(MUTED));
         }
         if let Some(error)=status.error.as_deref() {
-            ui.add(egui::Label::new(RichText::new(error).size(10.0).color(WARN))
+            ui.add(egui::Label::new(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN))
                 .truncate()).on_hover_text(error);
         }
     });
     if !live {
         ui.label(RichText::new(tr("Disconnected or stale. Previous account data is read-only; rates and switching are unavailable."))
-            .color(WARN).size(11.0));
+            .color(WARN).size(crate::app::typography::SECONDARY));
     }
     if !view.catalog_ready {
         ui.label(RichText::new(tr("Loading available hunts from the game…"))
@@ -242,7 +242,7 @@ fn draw_hunt_atlas_panel_contents(app: &mut ControllerApp, ui: &mut egui::Ui) {
     }
     if view.pending_center {
         ui.label(RichText::new(tr("Waiting for a safe opening to reach the Pokémon Center…"))
-            .color(WARN).size(11.0));
+            .color(WARN).size(crate::app::typography::SECONDARY));
     }
     if let Some(error)=runtime.hunt.hunt_action_error.clone(){
         ui.horizontal_wrapped(|ui|{

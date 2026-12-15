@@ -8,7 +8,7 @@ fn label(br: bool, en: &'static str, pt: &'static str) -> &'static str {
 
 fn metric(ui: &mut egui::Ui, name: &str, value: String, color: Color32) {
     ui.vertical(|ui| {
-        ui.label(RichText::new(name).size(10.0).color(MUTED));
+        ui.label(RichText::new(name).size(crate::app::typography::CAPTION).color(MUTED));
         ui.label(RichText::new(value).size(19.0).strong().color(color));
     });
 }
@@ -47,16 +47,16 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                     true,egui::vec2(24.0,22.0),14.0)
                     .on_hover_text(label(br,"Toggle favorite streamer",
                         "Marcar ou desmarcar streamer favorito")).clicked();
-                ui.label(RichText::new(&channel.login).size(12.0).strong().color(TEXT));
+                ui.label(RichText::new(&channel.login).size(crate::app::typography::CONTROL).strong().color(TEXT));
                 ui.label(RichText::new(if channel.live {
                     label(br,"LIVE","AO VIVO")
                 } else {
                     label(br,"Offline","Offline")
-                }).size(10.0).color(if channel.live {GOOD}else{MUTED}));
+                }).size(crate::app::typography::CAPTION).color(if channel.live {GOOD}else{MUTED}));
                 if channel.watching {
                     ui.label(RichText::new(label(br,
                         "WATCHING", "ASSISTINDO"))
-                        .size(10.0).strong().color(GOOD));
+                        .size(crate::app::typography::CAPTION).strong().color(GOOD));
                 }
                 ui.label(RichText::new(if recent {
                     label(br, "Active", "Ativo")
@@ -64,7 +64,7 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                     label(br, "Checking", "Verificando")
                 } else {
                     label(br, "Awaiting data", "Aguardando dados")
-                }).size(10.0).color(if recent { GOOD } else if checked { WARN } else { MUTED }));
+                }).size(crate::app::typography::CAPTION).color(if recent { GOOD } else if checked { WARN } else { MUTED }));
                 if channel.live {
                     let (streak_text,streak_color)=if channel.streak_confirmed==Some(true) {
                         (label(br,"Streak collected","Sequência coletada"),GOOD)
@@ -75,23 +75,23 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                     } else {
                         (label(br,"Waiting for streak slot","Aguardando vaga de sequência"),MUTED)
                     };
-                    ui.label(RichText::new(streak_text).size(10.0).color(streak_color));
+                    ui.label(RichText::new(streak_text).size(crate::app::typography::CAPTION).color(streak_color));
                 }
                 let points = channel.points
                     .map(|p| p.to_string()).unwrap_or_else(|| "—".into());
                 ui.label(RichText::new(format!("{}: {points}",
                     label(br, "Balance", "Saldo")))
-                    .size(11.0).color(if channel.points.is_some() { TEXT } else { MUTED }));
+                    .size(crate::app::typography::SECONDARY).color(if channel.points.is_some() { TEXT } else { MUTED }));
                 if channel.points_gained > 0 {
                     ui.label(RichText::new(format!("+{}", channel.points_gained))
-                        .size(11.0).color(GOOD));
+                        .size(crate::app::typography::SECONDARY).color(GOOD));
                 }
                 open = super::ui_icons::button(ui,super::ui_icons::Icon::External,true,egui::vec2(24.0,22.0),13.0).on_hover_text(label(br,
                     "Open in this account's Firefox profile and follow the channel if needed",
                     "Abrir no perfil Firefox desta conta e seguir o canal se necessário")).clicked();
             });
             if let Some(error) = channel.error.as_ref() {
-                ui.label(RichText::new(error).size(10.0).color(WARN));
+                ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN));
             }
             ui.collapsing(label(br, "Technical details", "Detalhes técnicos"), |ui| {
                 if channel.live && channel.streak_priority_exhausted
@@ -99,7 +99,7 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                     ui.label(RichText::new(label(br,
                         "Streak-priority window ended without Twitch confirmation. Watching continues normally and Twitch can still confirm it later.",
                         "A janela de prioridade da sequência terminou sem confirmação da Twitch. A visualização continua normalmente e a Twitch ainda pode confirmar depois."))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
                 if let Some(length)=channel.streak_length {
                     ui.label(format!("{}: {length}",label(br,"Watch streak","Sequência")));
@@ -123,12 +123,12 @@ fn channel_row(ui: &mut egui::Ui, channel: &moth_twitch::StreamerState,
                 }
                 if channel.channel_id.is_some() {
                     ui.label(RichText::new(label(br, "Channel ID resolved",
-                        "ID do canal identificado")).size(10.0).color(MUTED));
+                        "ID do canal identificado")).size(crate::app::typography::CAPTION).color(MUTED));
                 }
                 ui.label(RichText::new(label(br,
                     "Watch signals are HTTP acknowledgements, not proof that Twitch credited points.",
                     "Sinais enviados são confirmações HTTP, não comprovam crédito de pontos pela Twitch."))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             });
         });
     (open,toggle_favorite)
@@ -181,11 +181,11 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt("twitch_workspace")
         .auto_shrink([false, true]).show(ui, |ui| {
         ui.label(RichText::new(label(br, "Twitch", "Twitch"))
-            .font(FontId::proportional(22.0)).strong().color(TEXT));
+            .font(FontId::proportional(crate::app::typography::HEADING)).strong().color(TEXT));
         ui.label(RichText::new(label(br,
             "Watch official streams and collect Twitch channel points.",
             "Acompanhe as lives oficiais e acumule pontos do canal na Twitch."))
-            .size(11.0).color(MUTED));
+            .size(crate::app::typography::SECONDARY).color(MUTED));
         ui.add_space(8.0);
 
         ui.horizontal_wrapped(|ui| {
@@ -245,8 +245,8 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             .corner_radius(9.0).inner_margin(12.0).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&app.accounts[index].name)
-                    .size(15.0).strong().color(TEXT));
-                ui.label(RichText::new(status).size(10.0).color(tone));
+                    .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
+                ui.label(RichText::new(status).size(crate::app::typography::CAPTION).color(tone));
             });
             ui.add_space(8.0);
             ui.columns(4, |cols| {
@@ -264,39 +264,39 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.add_space(5.0);
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(label(br,"LIVE NOW","AO VIVO AGORA"))
-                    .size(10.0).strong().color(if live_names.is_empty(){MUTED}else{GOOD}));
+                    .size(crate::app::typography::CAPTION).strong().color(if live_names.is_empty(){MUTED}else{GOOD}));
                 ui.label(RichText::new(if live_names.is_empty() {
                     label(br,"None detected","Nenhuma detectada").to_owned()
                 } else {
                     live_names.join(" · ")
-                }).size(10.0).color(TEXT));
+                }).size(crate::app::typography::CAPTION).color(TEXT));
             });
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(label(br,"WATCHING NOW","ASSISTINDO AGORA"))
-                    .size(10.0).strong().color(if mining_names.is_empty(){MUTED}else{GOOD}));
+                    .size(crate::app::typography::CAPTION).strong().color(if mining_names.is_empty(){MUTED}else{GOOD}));
                 ui.label(RichText::new(if mining_names.is_empty() {
                     label(br,"No stream selected yet","Nenhuma live selecionada ainda").to_owned()
                 } else {
                     mining_names.join(" · ")
-                }).size(10.0).strong().color(if mining_names.is_empty(){MUTED}else{TEXT}));
+                }).size(crate::app::typography::CAPTION).strong().color(if mining_names.is_empty(){MUTED}else{TEXT}));
             });
             ui.label(RichText::new(format!(
                 "{}: {available}/{desired} · {}: {claimed}",
                 label(br, "Channels checked", "Canais consultados"),
                 label(br, "Bonus chests claimed", "Baús de bônus coletados")
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
             if !live_names.is_empty() && mining_names.is_empty() {
                 ui.label(RichText::new(label(br,
                     "Live streams are available, but Moth is not watching one yet. Check the channels below if this persists.",
                     "Há lives disponíveis, mas o Moth ainda não está assistindo a nenhuma. Confira os canais abaixo se isso persistir."))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
         });
 
         if let Some(state) = snapshot.as_ref() {
             if let Some(error) = state.error.as_deref() {
                 ui.add_space(6.0);
-                ui.label(RichText::new(error).size(11.0).color(WARN));
+                ui.label(RichText::new(error).size(crate::app::typography::SECONDARY).color(WARN));
             }
         }
 
@@ -304,7 +304,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
         egui::Frame::new().fill(PANEL_ALT).stroke(Stroke::new(1.0, BORDER))
             .corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
             ui.label(RichText::new(label(br, "Twitch connection", "Conexão Twitch"))
-                .size(13.0).strong().color(TEXT));
+                .size(crate::app::typography::BODY).strong().color(TEXT));
             ui.label(RichText::new(if connected {
                 label(br, "Twitch connected. Moth can watch streams and collect channel points.",
                     "Twitch conectada. O Moth pode assistir às lives e coletar pontos do canal.")
@@ -314,7 +314,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             } else {
                 label(br, "Sign in to Twitch, then start PokéIdle to load the official channels.",
                     "Entre na Twitch e depois inicie o PokéIdle para carregar os canais oficiais.")
-            }).size(11.0).color(MUTED));
+            }).size(crate::app::typography::SECONDARY).color(MUTED));
             if let Some(state)=snapshot.as_ref() {
                 if connected {
                     ui.label(RichText::new(if state.reference_client {
@@ -323,7 +323,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     } else {
                         label(br,"Signed in through Firefox",
                             "Login via Firefox")
-                    }).size(10.0).color(GOOD));
+                    }).size(crate::app::typography::CAPTION).color(GOOD));
                 }
                 let pubsub_text=if state.pubsub_connected {
                     label(br,"Point updates connected",
@@ -332,10 +332,10 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     label(br,"Reconnecting point updates",
                         "Reconectando atualização de pontos")
                 };
-                ui.label(RichText::new(pubsub_text).size(10.0)
+                ui.label(RichText::new(pubsub_text).size(crate::app::typography::CAPTION)
                     .color(if state.pubsub_connected {GOOD}else{WARN}));
                 if let Some(error)=state.pubsub_error.as_deref() {
-                    ui.label(RichText::new(error).size(10.0).color(WARN));
+                    ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN));
                 }
             }
             ui.add_space(5.0);
@@ -346,11 +346,11 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                         ui.label(RichText::new(format!(
                             "{}: {code}",
                             label(br,"Enter at twitch.tv/activate","Digite em twitch.tv/activate")
-                        )).size(12.0).strong().color(WARN));
+                        )).size(crate::app::typography::CONTROL).strong().color(WARN));
                     } else {
                         ui.label(RichText::new(label(br,
                             "Complete the Twitch sign-in…","Conclua o login da Twitch…"))
-                            .size(11.0).color(WARN));
+                            .size(crate::app::typography::SECONDARY).color(WARN));
                     }
                     if ui.small_button(label(br,"Cancel","Cancelar")).clicked() {
                         crate::native_twitch_login::cancel(profile);
@@ -417,9 +417,9 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.label(RichText::new(label(br,
                 "Use the code method first. If it fails, try one of the Firefox options.",
                 "Use primeiro o método por código. Se falhar, tente uma das opções do Firefox."
-            )).size(10.0).color(MUTED));
+            )).size(crate::app::typography::CAPTION).color(MUTED));
                         if let crate::native_twitch_login::LoginStatus::Error(error)=&login_status {
-                ui.label(RichText::new(localize_status(error.clone())).size(10.0)
+                ui.label(RichText::new(localize_status(error.clone())).size(crate::app::typography::CAPTION)
                     .color(if error=="Twitch login cancelled"{MUTED}else{WARN}));
             }
             if let Some(game_state) = game_state.as_ref() {
@@ -429,17 +429,17 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     if linked { label(br, "Yes", "Sim") } else { label(br, "Not confirmed", "Não confirmado") },
                     game_state.twitch_login.as_ref()
                         .map(|name| format!(" · {name}")).unwrap_or_default()
-                )).size(10.0).color(if linked { GOOD } else { MUTED }));
+                )).size(crate::app::typography::CAPTION).color(if linked { GOOD } else { MUTED }));
             }
         });
 
         ui.add_space(10.0);
         ui.label(RichText::new(label(br, "Channels", "Canais"))
-            .size(15.0).strong().color(TEXT));
+            .size(crate::app::typography::SECTION_TITLE).strong().color(TEXT));
         ui.label(RichText::new(label(br,
             "All official Twitch streamers are listed, including offline channels. Favorites are preferred after pending streaks. Moth watches up to two streams at once.",
             "Todos os streamers oficiais são listados, inclusive offline. Favoritos têm prioridade após sequências pendentes. O Moth assiste a até duas lives ao mesmo tempo."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
         ui.add_space(6.0);
         {
             let favorites=app.workspace.twitch_favorites[index].clone();
@@ -472,7 +472,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 ui.label(RichText::new(label(br,
                     "No official streamer catalog yet. Connect PokéIdle to discover channels.",
                     "Ainda não há catálogo oficial. Conecte o PokéIdle para descobrir canais."))
-                    .size(11.0).color(MUTED));
+                    .size(crate::app::typography::SECONDARY).color(MUTED));
             }
             let mut rows=channels.values().collect::<Vec<_>>();
             rows.sort_by(|a,b| {
@@ -499,7 +499,7 @@ pub(super) fn draw_twitch_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             if offline>0 {
                 ui.label(RichText::new(format!("{}: {offline}",
                     label(br,"Offline streamers","Streamers offline")))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
         }
     });

@@ -8,9 +8,9 @@ fn card(ui: &mut egui::Ui, title: &str, description: &str,
         .stroke(Stroke::new(1.0, BORDER))
         .inner_margin(egui::Margin::same(15)).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new(tr(title)).size(13.0).strong().color(TEXT));
+            ui.label(RichText::new(tr(title)).size(crate::app::typography::BODY).strong().color(TEXT));
             if !description.is_empty() {
-                ui.label(RichText::new(tr(description)).size(11.0).color(MUTED));
+                ui.label(RichText::new(tr(description)).size(crate::app::typography::SECONDARY).color(MUTED));
             }
             ui.add_space(9.0);
             content(ui);
@@ -18,7 +18,7 @@ fn card(ui: &mut egui::Ui, title: &str, description: &str,
 }
 
 fn description(ui: &mut egui::Ui, text: &str) {
-    ui.label(RichText::new(tr(text)).size(10.0).color(DIM));
+    ui.label(RichText::new(tr(text)).size(crate::app::typography::CAPTION).color(DIM));
 }
 
 pub(super) fn draw_options_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
@@ -223,17 +223,17 @@ fn updates(app: &mut ControllerApp, ui: &mut egui::Ui) {
         ui.label(format!("{}: {}", tr("Latest release"), latest));
     }
     if let Some(error) = failure {
-        ui.label(RichText::new(error).size(10.0).color(WARN));
+        ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(WARN));
     }
 
     let newer = latest.as_deref()
         .is_some_and(|version| update::is_newer_version(version, env!("CARGO_PKG_VERSION")));
     if staged_version.is_none() && latest.is_some() && !newer {
-        ui.label(RichText::new(tr("Moth Controller is up to date.")).size(10.0).color(GOOD));
+        ui.label(RichText::new(tr("Moth Controller is up to date.")).size(crate::app::typography::CAPTION).color(GOOD));
     }
     if let Some(version) = staged_version.as_ref() {
         ui.label(RichText::new(format!("{}: {version}", tr("Ready to install")))
-            .size(11.0).strong().color(GOOD));
+            .size(crate::app::typography::SECONDARY).strong().color(GOOD));
     }
 
     ui.horizontal_wrapped(|ui| {
@@ -452,7 +452,7 @@ fn data_and_logs(app: &mut ControllerApp, ui: &mut egui::Ui) {
             description(ui, "A restart may be required for startup behavior to take effect.");
             if app.accounts_have_live_work() {
                 ui.label(RichText::new(tr("Stop all accounts before restoring settings"))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
             ui.horizontal(|ui| {
                 if ui.add_enabled(!app.accounts_have_live_work(),
@@ -475,7 +475,7 @@ fn show_save_errors(app: &mut ControllerApp, ui: &mut egui::Ui) {
         ui.add_space(10.0);
         card(ui, "Could not save application options",
             "Previous settings remain active. Retry when the storage problem is resolved.", |ui| {
-                ui.label(RichText::new(error).size(10.0).color(BAD));
+                ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(BAD));
                 if ui.small_button(tr("Retry saving options")).clicked() {
                     app.save_app_preferences(pending);
                 }
@@ -485,7 +485,7 @@ fn show_save_errors(app: &mut ControllerApp, ui: &mut egui::Ui) {
         ui.add_space(10.0);
         card(ui, "Could not save options",
             "Previous settings remain active. Retry when the storage problem is resolved.", |ui| {
-                ui.label(RichText::new(error).size(10.0).color(BAD));
+                ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(BAD));
                 if ui.small_button(tr("Retry saving options")).clicked() {
                     app.save_ui_options(pending);
                 }
