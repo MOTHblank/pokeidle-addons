@@ -603,7 +603,7 @@ mod tests {
     fn entry_is_dispatched_once_and_not_replayed_after_reconnect() {
         let mut view = TowerView::default();
         view.ingest(&json!({"t":"welcome","torre":{"ligada":true}}));
-        view.ingest(&json!({"t":"torre","info":{"ligada":true,"ativa":false,"usadaHoje":false,"rotacao":1,"proximaVirada":200000}}}));
+        view.ingest(&json!({"t":"torre","info":{"ligada":true,"ativa":false,"usadaHoje":false,"rotacao":1,"proximaVirada":200000}}));
         let mut hunt = HuntView { in_center:true, roster_ready:true,
             items:std::sync::Arc::new([(TOKEN_ID,10)].into()), ..Default::default() };
         hunt.pokemon_roster = std::sync::Arc::new(vec![crate::native_hunts::PokemonInfo { id:1,slot:Some(0),hp:Some(100),..Default::default() }]);
