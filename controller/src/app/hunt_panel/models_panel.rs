@@ -243,7 +243,7 @@ pub(super) fn draw_atlas_models(
         }
     });
     ui.horizontal_wrapped(|ui|{
-        if ui.small_button(if scenario.modifiers_open{tr("▾ Hide modifiers")}else{tr("▸ Hypothetical modifiers")})
+        if ui.small_button(if scenario.modifiers_open{tr("Hide modifiers")}else{tr("Hypothetical modifiers")})
             .clicked(){scenario.modifiers_open=!scenario.modifiers_open}
         ui.label(RichText::new(tr("What-if modifiers are separate from live game bonuses."))
             .size(10.0).color(DIM));

@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, Ui, Vec2};
 
 #[derive(Clone,Copy)]
-pub(super) enum Icon { Grip, Up, Down, Chevron, Dot, Star, Diamond, DiamondOutline, Crosshair, Spark, Cross }
+pub(super) enum Icon { Grip, Up, Down, Chevron, Dot, Star, Diamond, DiamondOutline, Crosshair, Spark, Cross, External, StarFilled, Refresh }
 
 pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
     let center=rect.center();
@@ -31,7 +31,7 @@ pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
             painter.line_segment([p(0.0,0.18),p(0.30,-0.15)],stroke);
         }
         Icon::Dot=>{painter.circle_filled(center,size*0.29,color);}
-        Icon::Star=>{
+        Icon::Star|Icon::StarFilled=>{
             // The closed outline is a real five-point star, even when a
             // font has no star glyph. No texture or extra font is needed.
             let points=(0..=10).map(|i|{
@@ -39,6 +39,11 @@ pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
                 let radius=if i%2==0{0.43}else{0.19};
                 p(angle.cos()*radius,angle.sin()*radius)
             }).collect::<Vec<_>>();
+            if matches!(icon,Icon::StarFilled) {
+                for edge in points.windows(2) {
+                    painter.add(egui::Shape::convex_polygon(vec![center,edge[0],edge[1]],color,Stroke::NONE));
+                }
+            }
             painter.add(egui::Shape::line(points,stroke));
         }
         Icon::Diamond|Icon::DiamondOutline=>{
@@ -56,6 +61,20 @@ pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
             let points=vec![p(0.0,-0.43),p(0.12,-0.12),p(0.43,0.0),p(0.12,0.12),
                 p(0.0,0.43),p(-0.12,0.12),p(-0.43,0.0),p(-0.12,-0.12),p(0.0,-0.43)];
             painter.add(egui::Shape::line(points,stroke));
+        }
+        Icon::External=>{
+            painter.line_segment([p(-0.35,0.35),p(0.35,-0.35)],stroke);
+            painter.line_segment([p(-0.03,-0.35),p(0.35,-0.35)],stroke);
+            painter.line_segment([p(0.35,-0.35),p(0.35,0.03)],stroke);
+        }
+        Icon::Refresh=>{
+            let points=(0..=20).map(|i|{
+                let a=-std::f32::consts::PI/4.0+i as f32*(std::f32::consts::TAU*0.83/20.0);
+                p(a.cos()*0.35,a.sin()*0.35)
+            }).collect::<Vec<_>>();
+            painter.add(egui::Shape::line(points,stroke));
+            painter.line_segment([p(0.04,-0.36),p(0.32,-0.26)],stroke);
+            painter.line_segment([p(0.32,-0.26),p(0.34,-0.52)],stroke);
         }
         Icon::Cross=>{
             painter.line_segment([p(-0.28,-0.28),p(0.28,0.28)],stroke);

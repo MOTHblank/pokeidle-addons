@@ -241,13 +241,13 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
                 let name = game_catalog.ball_names.get(&id)
                     .map(String::as_str).unwrap_or(fallback);
                 capture_restock_chip(ui,&mut app.visuals,SpriteKind::Ball,
-                "ball", &mut cfg.ball_id,id,name,"●",None,
+                "ball", &mut cfg.ball_id,id,name,"B",None,
                     selected_price("ball",id),selected_stock("ball",id));
             }
             if cfg.ball_id>5 && !game_catalog.ball_names.contains_key(&cfg.ball_id) {
                 let id=cfg.ball_id;
                 capture_restock_chip(ui,&mut app.visuals,SpriteKind::Ball,
-                "ball", &mut cfg.ball_id,id,&format!("Saved ball #{id}"),"●",None,None,None);
+                "ball", &mut cfg.ball_id,id,&format!("Saved ball #{id}"),"B",None,None,None);
             }
         });
         if columns == 1 { cols[0].add_space(8.0); }
@@ -285,7 +285,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
                     .or_else(||catalog.and_then(|c|c.items.get(&id))
                         .and_then(|item|item.price_gold));
                 capture_restock_chip(ui,&mut app.visuals,SpriteKind::Item,
-                "potion", &mut cfg.potion_id,id,&name,"💊",
+                "potion", &mut cfg.potion_id,id,&name,"P",
                     catalog.and_then(|c|c.items.get(&id)).and_then(|m|m.icon.as_deref()),
                     price,selected_stock("item",id));
             }
@@ -315,7 +315,7 @@ pub(super) fn draw_overview_restock(app: &mut ControllerApp, ui: &mut egui::Ui, 
                     .or_else(||catalog.and_then(|c|c.items.get(&id))
                         .and_then(|item|item.price_gold));
                 capture_restock_chip(ui,&mut app.visuals,SpriteKind::Item,
-                "revive", &mut cfg.revive_id,id,&name,"✚",
+                "revive", &mut cfg.revive_id,id,&name,"+",
                     catalog.and_then(|c|c.items.get(&id)).and_then(|m|m.icon.as_deref()),
                     price,selected_stock("item",id));
             }

@@ -9,7 +9,7 @@ pub(super) fn draw_atlas_current(
                     ui.horizontal_wrapped(|ui|{
                         ui.label(RichText::new(tr("Current hunt"))
                             .size(15.0).strong().color(TEXT));
-                        ui.colored_label(activity_color,format!("● {activity}"));
+                        crate::app::ui_icons::label(ui,crate::app::ui_icons::Icon::Dot,11.0,activity_color,RichText::new(activity).color(activity_color));
                     });
                     let current=hunts.hunts.iter().find(|h|
                         hunts.hunt_slug.as_deref()==Some(h.slug.as_str()));

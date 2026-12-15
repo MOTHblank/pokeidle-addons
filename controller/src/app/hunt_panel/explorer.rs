@@ -467,14 +467,12 @@ pub(super) fn draw_atlas_weakness_tiles(
                 let selected=f.weak_to.contains(*kind);
                 let base=atlas_type_color(kind);
                 // Keep the exact classic hue visible in both states.
-                // The checkmark and contrast-colored border, not dimming,
-                // communicate which type is selected.
+                // The contrast-colored border, not dimming, communicates
+                // which type is selected without a missing checkmark glyph.
                 let fg=atlas_type_text_color(base);
                 let response=ui.add_enabled(
                     reference.is_some(),
-                    egui::Button::new(RichText::new(if selected{
-                        format!("✓ {}",atlas_type_name(kind))
-                    }else{atlas_type_name(kind).to_owned()})
+                    egui::Button::new(RichText::new(atlas_type_name(kind))
                         .size(12.0).strong().color(fg))
                         .fill(base)
                         .stroke(Stroke::new(if selected{2.5}else{1.0},

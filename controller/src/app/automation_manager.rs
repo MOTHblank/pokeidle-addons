@@ -183,9 +183,9 @@ pub(super) fn draw_native_manager_details(app: &mut ControllerApp, ui: &mut egui
                     for pokemon in view.pokemon_roster.iter() {
                         ui.horizontal_wrapped(|ui| {
                             let active = view.active_pokemon.as_ref().is_some_and(|p|p.id==pokemon.id);
-                            let name = format!("{}{} · Lv {}{}",
-                                if active {"▶ "} else {""},pokemon.name,pokemon.level,
-                                if pokemon.shiny {" ✨"} else {""});
+                            if active {super::ui_icons::show(ui,super::ui_icons::Icon::Dot,10.0,GOOD);}
+                            if pokemon.shiny {super::ui_icons::show(ui,super::ui_icons::Icon::StarFilled,12.0,WARN);}
+                            let name = format!("{} · Lv {}",pokemon.name,pokemon.level);
                             let detail = format!(
                                 "ID #{} · Species #{} · XP {} · Next {}\nTypes: {} · Power: {} · Held item #{}\nGrade: {} · Looktype: {} / {}\nIVs: {}",
                                 pokemon.id,

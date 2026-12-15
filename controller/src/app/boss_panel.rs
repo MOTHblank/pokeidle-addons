@@ -1034,13 +1034,13 @@ fn draw_boss_history_card(
                     ui.horizontal_wrapped(|ui| {
                         if ui.add_enabled(
                             *page > 0,
-                            egui::Button::new(tr("← Previous")),
+                            egui::Button::new(tr("Previous")),
                         ).clicked() {
                             *page -= 1;
                         }
                         if ui.add_enabled(
                             *page + 1 < page_count,
-                            egui::Button::new(tr("Next →")),
+                            egui::Button::new(tr("Next")),
                         ).clicked() {
                             *page += 1;
                         }
