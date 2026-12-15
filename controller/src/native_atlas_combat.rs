@@ -397,7 +397,11 @@ pub(super) fn simulate(
             kills_h=candidate;
             selected_pace=aoe_pace;
             selected_baseline=aoe_baseline;
-            selected_uncertainty=if cap==2.0 {pacing.uncertainty}else{pacing.aoe_uncertainty};
+            selected_uncertainty=native_atlas_pacing::PacingRange {
+                p10:pacing.uncertainty.p10+(pacing.aoe_uncertainty.p10-pacing.uncertainty.p10)*blend,
+                median:aoe_baseline,
+                p90:pacing.uncertainty.p90+(pacing.aoe_uncertainty.p90-pacing.uncertainty.p90)*blend,
+            };
         }
         engaged=(1.0+kills_h*selected_pace.combat_s/3600.0).min(cap);
     }

@@ -759,7 +759,7 @@ fn bonus(view:&HuntView, trainer:bool)->f64 {
 }
 /// Continuous projection across catch-up thresholds; the server rounds each
 /// individual reward, so multi-kill forecasts are approximate.
-fn projected_xp(view:&HuntView,raw:f64)->(f64,f64) {
+pub(crate) fn projected_xp(view:&HuntView,raw:f64)->(f64,f64) {
     let tr=bonus(view,true);
     let pk=bonus(view,false);
     let b=&view.bonuses;

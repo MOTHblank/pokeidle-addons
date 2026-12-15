@@ -1473,6 +1473,8 @@ impl HuntIntel {
                 // A welcome replaces the account snapshot. Never carry timed
                 // modifiers from a previous login when an older shard omits them.
                 self.bonus_xp=None;
+                self.view.bonuses.delayed_xp_target=None;
+                self.view.bonuses.shiny_sacrifice_active=false;
                 self.raid_farm_reported_pct=0.0;
                 self.raid_farm_until=0;
                 self.view.seasonal_type=None;
