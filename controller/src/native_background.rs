@@ -33,43 +33,10 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 // 60 ms permits Watch's 120 ms pacing while keeping the native worker blocking
 // (not spinning) when the authenticated game has no market activity.
 const READ_TIMEOUT: Duration = Duration::from_millis(60);
-// Upstream app.js's pre-welcome watchdog allows 120s for initial login
-// and 40s of silence after the most recent server "vivo" progress frame.
-const WELCOME_TIMEOUT: Duration = Duration::from_secs(120);
-const WELCOME_PROGRESS_TIMEOUT: Duration = Duration::from_secs(40);
-// A local hard ceiling prevents a malfunctioning gateway from keeping a
-// Start or Firefox handoff pending indefinitely.
-const WELCOME_MAX_WAIT: Duration = Duration::from_secs(300);
+// Keep Start responsive: progress notifications are diagnostic only and
+// must never extend this fixed welcome deadline.
+const WELCOME_TIMEOUT: Duration = Duration::from_secs(15);
 const WELCOME_READ_TIMEOUT: Duration = Duration::from_secs(2);
-
-struct WelcomeWait {
-    started: Instant,
-    last_progress: Option<Instant>,
-}
-impl WelcomeWait {
-    fn new(now: Instant) -> Self {
-        Self { started: now, last_progress: None }
-    }
-    fn progress(&mut self, now: Instant) {
-        self.last_progress = Some(now);
-    }
-    fn expired(&self, now: Instant) -> bool {
-        now.saturating_duration_since(self.started) >= WELCOME_MAX_WAIT ||
-            match self.last_progress {
-                Some(last) => now.saturating_duration_since(last) >= WELCOME_PROGRESS_TIMEOUT,
-                None => now.saturating_duration_since(self.started) >= WELCOME_TIMEOUT,
-            }
-    }
-    fn timeout_message(&self, now: Instant) -> &'static str {
-        if now.saturating_duration_since(self.started) >= WELCOME_MAX_WAIT {
-            "PokéIdle did not confirm the connection within the 5-minute login limit"
-        } else if self.last_progress.is_some() {
-            "PokéIdle login stalled: no server login progress for 40 seconds"
-        } else {
-            "PokéIdle did not confirm the connection: no login progress for 120 seconds"
-        }
-    }
-}
 
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(25);
 const CONNECTION_STALE_AFTER: Duration = Duration::from_secs(90);
@@ -957,7 +924,7 @@ fn open_session(
         .map_err(|error| {
             // Distinguish expired/invalid game authorization from transient
             // TCP/DNS/TLS outages. Only authentication loss may open Firefox.
-            if let tungstenite::Error::Http(response) = &error {
+            if let tungstenite::HandshakeError::Failure(tungstenite::Error::Http(response)) = &error {
                 if matches!(response.status().as_u16(), 401 | 403) {
                     return "AUTH_REQUIRED: PokéIdle refused native game authentication".to_owned();
                 }
@@ -967,7 +934,7 @@ fn open_session(
         })?;
     check_cancel()?;
     // Poll more frequently during login so an explicit Stop cancels a pending
-    // verification without waiting for the full upstream watchdog window.
+    // verification without waiting for the full welcome deadline.
     let timeout = match socket.get_mut() {
         tungstenite::stream::MaybeTlsStream::Plain(tcp) =>
             tcp.set_read_timeout(Some(WELCOME_READ_TIMEOUT)),
@@ -978,9 +945,10 @@ fn open_session(
     timeout.map_err(|error| format!("PokéIdle login timeout setup failed: {error}"))?;
     socket.send(Message::Text(credentials.hello.clone().into()))
         .map_err(|error| format!("Could not send game hello: {error}"))?;
-    let mut wait = WelcomeWait::new(Instant::now());
+    let deadline = Instant::now() + WELCOME_TIMEOUT;
+    let mut saw_progress = false;
     crate::logging::info(&format!("{}: PokéIdle WebSocket connected; waiting for authenticated welcome", profile.label()));
-    while !wait.expired(Instant::now()) {
+    while Instant::now() < deadline {
         check_cancel()?;
         match socket.read() {
             Ok(Message::Text(text)) => {
@@ -991,10 +959,10 @@ fn open_session(
                     }
                     check_cancel()?;
                     if frame.get("t").and_then(Value::as_str)==Some("vivo") {
-                        if wait.last_progress.is_none() {
+                        if !saw_progress {
                             crate::logging::info(&format!("{}: PokéIdle server reports login in progress", profile.label()));
+                            saw_progress = true;
                         }
-                        wait.progress(Instant::now());
                         continue;
                     }
                     if let Some(key) = login_blocked_frame(&frame) {
@@ -1021,7 +989,11 @@ fn open_session(
     }
     check_cancel()?;
     let _ = socket.close(None);
-    Err(wait.timeout_message(Instant::now()).into())
+    Err(if saw_progress {
+        "PokéIdle did not confirm the connection within 15 seconds (server reported login progress)"
+    } else {
+        "PokéIdle did not confirm the connection within 15 seconds"
+    }.into())
 }
 
 #[cfg(test)]
@@ -2246,22 +2218,6 @@ mod tests {
     }
 
     #[test]
-    fn welcome_wait_uses_upstream_login_progress_and_bounded_deadline() {
-        let start = Instant::now();
-        let mut wait = WelcomeWait::new(start);
-        assert!(!wait.expired(start + Duration::from_secs(119)));
-        assert!(wait.expired(start + Duration::from_secs(120)));
-        wait.progress(start + Duration::from_secs(110));
-        assert!(!wait.expired(start + Duration::from_secs(149)));
-        assert!(wait.expired(start + Duration::from_secs(150)));
-        wait.progress(start + Duration::from_secs(140));
-        assert!(!wait.expired(start + Duration::from_secs(179)));
-        wait.progress(start + Duration::from_secs(290));
-        assert!(!wait.expired(start + Duration::from_secs(299)));
-        assert!(wait.expired(start + Duration::from_secs(300)));
-    }
-
-    #[test]
     fn upstream_login_blocks_do_not_invalidate_cached_auth() {
         let frame = serde_json::json!({"t":"erro","chave":"login.limiteOnlineIpLista"});
         assert_eq!(login_blocked_frame(&frame), Some("login.limiteOnlineIpLista"));
@@ -2278,6 +2234,8 @@ mod tests {
         assert!(CONNECT_TIMEOUT >= Duration::from_secs(2));
         assert!(CONNECT_TIMEOUT > READ_TIMEOUT);
         assert!(WELCOME_TIMEOUT > READ_TIMEOUT);
+        assert_eq!(WELCOME_TIMEOUT, Duration::from_secs(15));
+        assert!(WELCOME_READ_TIMEOUT < WELCOME_TIMEOUT);
     }
     #[test]
     fn records_battle_events_without_requiring_browser_dom() {

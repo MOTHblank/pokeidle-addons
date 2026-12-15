@@ -246,6 +246,10 @@ fn pvp_rank_text(status: &crate::native_pvp::PvpStatus) -> Option<String> {
     Some(format!("{label} · {} PR", format_number(rank.points)))
 }
 
+fn overview_trainer_level_label(running: bool, player_level: u32) -> Option<String> {
+    (running && player_level > 0).then(|| format!("Lv. {player_level}"))
+}
+
 // Hunt Atlas lives in a dedicated child module, sharing the native state and
 // rendering primitives without pulling browser JavaScript into the controller.
 /// At-a-glance card: keep the operational summary visible for every enabled
@@ -307,18 +311,37 @@ pub(super) fn draw_overview_card(
         .corner_radius(12.0)
         .inner_margin(12.0)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.add(egui::Label::new(
-                    RichText::new(compact_text(&account_name, 21))
-                        .size(crate::app::typography::CARD_TITLE).strong().color(TEXT),
-                ).truncate()).on_hover_text(account_name.as_str());
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let expanded = app.workspace.selected_details == Some(index);
-                    let label = tr(if expanded { "Hide details" } else { "Show details" });
-                    if ui.small_button(label).clicked() {
-                        app.workspace.selected_details = if expanded { None } else { Some(index) };
-                        if !expanded { app.select_workspace_account(index); }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let expanded = app.workspace.selected_details == Some(index);
+                let label = tr(if expanded { "Hide details" } else { "Show details" });
+                if ui.small_button(label).clicked() {
+                    app.workspace.selected_details = if expanded { None } else { Some(index) };
+                    if !expanded { app.select_workspace_account(index); }
+                }
+                // Reserve the details button first. Name and trainer level
+                // occupy the remaining header space in reading order.
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let level = overview_trainer_level_label(running, health.player_level);
+                    let name_limit = if level.is_some() { 15 } else { 21 };
+                    let name = compact_text(&account_name, name_limit);
+                    let mut title = egui::text::LayoutJob::default();
+                    title.append(&name, 0.0, egui::TextFormat {
+                        font_id: egui::FontId::proportional(crate::app::typography::CARD_TITLE),
+                        color: TEXT,
+                        ..Default::default()
+                    });
+                    if let Some(level) = level.as_ref() {
+                        title.append(&format!("  {level}"), 0.0, egui::TextFormat {
+                            font_id: egui::FontId::proportional(crate::app::typography::CAPTION),
+                            color: MUTED,
+                            ..Default::default()
+                        });
                     }
+                    ui.add(egui::Label::new(title).truncate()).on_hover_text(
+                        match level {
+                            Some(level) => format!("{} · {}: {}", account_name, tr("Trainer level"), level.trim_start_matches("Lv. ")),
+                            None => account_name.clone(),
+                        });
                 });
             });
             ui.add_space(3.0);
@@ -1581,9 +1604,17 @@ fn history_day_label(day:u64)->String {
 mod history_ui_tests {
     use super::{
         history_day_label, overview_boss, overview_boss_key, overview_team_member_usable,
+        overview_trainer_level_label,
     };
     use crate::native_boss::BossView;
     use crate::native_hunts::{HuntView, PokemonInfo};
+
+    #[test]
+    fn overview_trainer_level_uses_known_running_account_levels_only() {
+        assert_eq!(overview_trainer_level_label(true, 350).as_deref(), Some("Lv. 350"));
+        assert_eq!(overview_trainer_level_label(true, 0), None);
+        assert_eq!(overview_trainer_level_label(false, 350), None);
+    }
 
     #[test]
     fn team_switch_uses_upstream_trainer_level_allowance() {
