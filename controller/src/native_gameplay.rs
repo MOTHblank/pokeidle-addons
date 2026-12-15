@@ -20,6 +20,9 @@ pub enum GameCommand {
     BossStart { key: String, repeat: bool },
     BossStop,
     BossLeave,
+    TowerStart(u8),
+    TowerChoice { floor:u8, deadline:u64, option:String, pokemon_id:Option<u64> },
+    TowerLeave { floor:u8, target:u8 },
     /// Server commands emitted by the boss coordinator.
     BossEnter(String),
     BossAuto { active: bool, key: String },
@@ -41,7 +44,8 @@ impl GameCommand {
             Self::OutlandTier(tier) => json!({"t":"outland.tier","tier":tier}),
             Self::Center => json!({"t":"centro.ir"}),
             Self::GiveUp => json!({"t":"centro.desistir"}),
-            Self::BossStart { .. } | Self::BossStop | Self::BossLeave => Value::Null,
+            Self::BossStart { .. } | Self::BossStop | Self::BossLeave |
+            Self::TowerStart(_) | Self::TowerChoice { .. } | Self::TowerLeave { .. } => Value::Null,
             Self::BossEnter(key) => json!({"t":"boss.entrar","key":key}),
             Self::BossAuto { active, key } => json!({"t":"boss.auto","ativo":active,"key":key}),
             Self::BossExit => json!({"t":"boss.sair"}),
@@ -67,6 +71,15 @@ impl GameCommand {
                 *pokemon_id>0 && *target_id>0 && pokemon_id!=target_id && from_slot!=slot,
             Self::OutlandTier(tier) => (1..=8).contains(tier) || (101..=140).contains(tier),
             Self::Center | Self::GiveUp | Self::BossStop | Self::BossLeave | Self::BossExit => true,
+            Self::TowerStart(target) => crate::native_boss::tower::cost(*target).is_some(),
+            Self::TowerChoice {floor,deadline,option,pokemon_id} =>
+                (1..=100).contains(floor) && *deadline > 0 && match option.as_str() {
+                    "cura"|"dano"|"defesa" => pokemon_id.is_none(),
+                    "reviver"|"aoe" => pokemon_id.is_some_and(|id| id > 0),
+                    _ => false,
+                },
+            Self::TowerLeave {floor,target} => (1..=100).contains(floor)
+                && crate::native_boss::tower::cost(*target).is_some() && floor <= target,
             Self::BossStart { key, .. } | Self::BossEnter(key) |
             Self::BossAuto { key, .. } => !key.is_empty() && key.len() <= 128 &&
                 key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
