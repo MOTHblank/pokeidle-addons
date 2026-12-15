@@ -15,6 +15,8 @@ use std::sync::{mpsc, Arc, Condvar, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub mod tower;
+
 const MAX_LOOT: usize = 500;
 /// Upstream v1.408.7 enforces the same ten-second gap for manual boss
 /// challenges and automatic repetition. Keep a local gate so a queued
@@ -127,6 +129,8 @@ impl BossCatalogDrop {
                 if dst.name.is_none() {
                     dst.name = src.name.clone();
                 }
+            } else {
+                target.push(src.clone());
             }
         }
     }
@@ -152,6 +156,8 @@ pub struct BossEntry {
     pub key: String,
     pub name: String,
     pub min_level: u32,
+    /// Explicit upstream denominator for the team-strength penalty.
+    pub team_level: Option<u32>,
     pub token_id: u64,
     pub token_name: String,
     pub tokens_per_entry: u64,
@@ -197,7 +203,7 @@ impl BossEntry {
     /// damage   = 3 ^ max(0, team_ideal - strength)
     pub fn team_strength(&self, hunt: &HuntView) -> Option<f64> {
         if !hunt.roster_ready { return None; }
-        let boss_level = f64::from(self.fight_level());
+        let boss_level = f64::from(self.team_level.unwrap_or_else(|| self.fight_level()).max(1));
         Some(hunt.pokemon_roster.iter()
             .filter(|pokemon| pokemon.slot.is_some() && pokemon.level > 0)
             .map(|pokemon| (f64::from(pokemon.level) / boss_level).min(1.0))
@@ -346,6 +352,8 @@ impl BossEntry {
             name: raw.get("nome").or_else(|| raw.get("name"))
                 .and_then(Value::as_str).unwrap_or(key).to_owned(),
             min_level,
+            team_level: raw.get("teamLevel").and_then(Value::as_u64)
+                .filter(|v| *v > 0 && *v <= u32::MAX as u64).map(|v| v as u32),
             token_id,
             token_name: entry.get("nome").and_then(Value::as_str)
                 .unwrap_or("Boss Token").to_owned(),
@@ -481,6 +489,24 @@ pub struct BossView {
     /// 7-day RMT market average gem prices keyed by itemId.
     pub rmt_prices_ready: bool,
     pub rmt_gem_prices: BTreeMap<u64, RmtItemPrice>,
+    pub server_victories: Option<BTreeMap<String, u64>>,
+    pub server_clock: Option<(u64, Instant)>,
+    pub tower: tower::TowerView,
+}
+
+impl BossView {
+    pub fn now_seconds(&self) -> u64 {
+        self.server_clock.map(|(ms, seen)| {
+            ms.saturating_add(seen.elapsed().as_millis() as u64) / 1000
+        }).unwrap_or_else(|| SystemTime::now().duration_since(UNIX_EPOCH)
+            .unwrap_or_default().as_secs())
+    }
+
+    pub fn win_rate(&self, key: &str) -> Option<f64> {
+        let stats = self.statistics.get(key)?;
+        let encounters = stats.victories.saturating_add(stats.defeats);
+        (encounters > 0).then(|| stats.victories as f64 / encounters as f64)
+    }
 }
 
 #[derive(Default, Debug)]
@@ -920,7 +946,16 @@ impl BossManager {
         commands
     }
     pub fn ingest(&mut self, frame: &Value) {
+        self.view.tower.ingest(frame);
+        if let Some(raw) = frame.get("estado").and_then(|s| s.get("servidorAgora"))
+            .or_else(|| frame.get("servidorAgora")).and_then(Value::as_u64).filter(|v| *v > 0) {
+            let ms = if (1_000_000_000..10_000_000_000).contains(&raw) {
+                raw.saturating_mul(1000)
+            } else { raw };
+            self.view.server_clock = Some((ms, Instant::now()));
+        }
         if frame.get("t").and_then(Value::as_str) == Some("welcome") {
+            self.view.server_victories = None;
             if let Some(available) = frame.get("bossesJogaveis").and_then(Value::as_array) {
                 let gallery = frame.get("bossesCatalogo").and_then(Value::as_array);
                 self.view.catalog = available.iter().filter_map(BossEntry::parse).map(|mut boss| {
@@ -986,6 +1021,10 @@ impl BossManager {
         }
         let prior_arena = self.view.arena.clone();
         if let Some(boss) = frame.get("estado").and_then(|state| state.get("boss")) {
+            if let Some(victories) = boss.get("vitorias").and_then(Value::as_object) {
+                self.view.server_victories = Some(victories.iter().filter_map(|(key, v)|
+                    v.as_u64().map(|count| (key.clone(), count))).collect());
+            }
             self.view.state_known = boss.is_object();
             self.view.auto = boss.get("auto").and_then(Value::as_bool).unwrap_or(false);
             self.view.auto_key = boss.get("autoKey").and_then(Value::as_str).map(str::to_owned);
@@ -1047,8 +1086,7 @@ impl BossManager {
                                     .then_some(BossDrop { item_id, quantity })
                             }).collect();
                         let entry = BossLoot {
-                            at: SystemTime::now().duration_since(UNIX_EPOCH)
-                                .unwrap_or_default().as_secs(),
+                            at: self.view.now_seconds(),
                             key: ended_key.or(active_key.as_deref()).unwrap_or("").to_owned(),
                             boss: event.get("nome").and_then(Value::as_str)
                                 .or_else(|| ended_key.or(active_key.as_deref()).and_then(|key|
@@ -1320,6 +1358,9 @@ impl BossManager {
         }
         self.view.catalog_ready = false;
         self.view.state_known = false;
+        self.view.server_victories = None;
+        self.view.server_clock = None;
+        self.view.tower = tower::TowerView::default();
         self.view.catalog.clear();
         self.view.auto = false;
         self.view.auto_key = None;
@@ -1444,6 +1485,35 @@ mod tests {
                 "entrada":{"itemId":500,"qtd":1}
             }],"estado":{"boss":{"auto":false,"arena":null}}}));
         assert_eq!(fallback.view.catalog[0].types,vec!["ICE"]);
+    }
+
+    #[test]
+    fn catalog_preserves_additional_detailed_rewards_and_team_level() {
+        let entry = BossEntry::parse(&json!({
+            "key":"articuno", "minNivelTreinador":300, "teamLevel":600,
+            "entrada":{"itemId":70000,"qtd":1},
+            "drops":[{"itemId":1}],
+            "dropsDetalhe":[{"itemId":1,"chance":0.5},{"itemId":2,"chance":0.25}]
+        })).unwrap();
+        assert_eq!(entry.drops.len(), 2);
+        assert_eq!(entry.drops[0].chance, Some(0.5));
+        let mut hunt = HuntView::default();
+        hunt.roster_ready = true;
+        hunt.pokemon_roster = Arc::new(vec![crate::native_hunts::PokemonInfo {
+            level:300, slot:Some(0), ..Default::default()
+        }]);
+        assert_eq!(entry.team_strength(&hunt), Some(0.5));
+        assert_eq!(entry.fight_level(), 300);
+    }
+
+    #[test]
+    fn lifetime_victories_are_separate_from_local_journal() {
+        let mut manager = manager();
+        manager.ingest(&json!({"estado":{"boss":{"vitorias":{"bronze":42},"auto":false,"arena":null}}}));
+        assert_eq!(manager.view.server_victories.as_ref().unwrap().get("bronze"), Some(&42));
+        assert!(manager.view.statistics.is_empty());
+        manager.ingest(&json!({"estado":{"boss":{"auto":false,"arena":null}}}));
+        assert_eq!(manager.view.server_victories.as_ref().unwrap().get("bronze"), Some(&42));
     }
 
     #[test]

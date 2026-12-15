@@ -1382,6 +1382,11 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                             break;
                         }
                     }
+                    if let Some(payload) = boss_manager.view.tower.next_info(Instant::now(), allow_market_query) {
+                        if socket.send(Message::Text(payload.to_string().into())).is_err() {
+                            break;
+                        }
+                    }
                     // The 60 ms worker wake catches narrow travel openings for
                     // hunts and Center. BossManager owns both legs of boss travel
                     // so its token validation and lifecycle remain authoritative.
@@ -1754,10 +1759,11 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                                             frame.get("aba").and_then(Value::as_str),
                                             Some("medias") | Some("itens")
                                         )) ||
-                                    frame.get("estado").and_then(|s| s.get("boss")).is_some() ||
+                                    matches!(frame.get("t").and_then(Value::as_str), Some("torre")) ||
+                                    frame.get("estado").is_some_and(|s| s.get("boss").is_some() || s.get("torre").is_some() || s.get("servidorAgora").is_some()) ||
                                     frame.get("ev").and_then(Value::as_array).is_some_and(|ev|
                                         ev.iter().any(|e| e.get("k").and_then(Value::as_str)
-                                            .is_some_and(|k| k.starts_with("boss")))) {
+                                            .is_some_and(|k| k.starts_with("boss") || k.starts_with("torre")))) {
                                     boss_manager.publish(&boss);
                                 }
                                 navigator.observe(&frame, &hunt_intel.view, received_at);
