@@ -430,6 +430,36 @@ fn boss_attempts(entry: &BossEntry, hunt: &HuntView) -> u64 {
     hunt.items.get(&entry.token_id).copied().unwrap_or(0) / entry.tokens_per_entry.max(1)
 }
 
+fn filtered_bosses<'a>(
+    view: &'a BossView,
+    hunt: &HuntView,
+    optimistic_request: Option<&str>,
+    now: u64,
+    filters: &BossFilters,
+) -> Vec<&'a BossEntry> {
+    let query = filters.query.trim().to_lowercase();
+    let mut entries: Vec<_> = view.catalog.iter().filter(|entry| {
+        let active = view.arena.as_deref() == Some(entry.key.as_str()) ||
+            (view.auto && view.auto_key.as_deref() == Some(entry.key.as_str())) ||
+            view.request_key.as_deref() == Some(entry.key.as_str()) ||
+            optimistic_request == Some(entry.key.as_str());
+        active || ((query.is_empty() || entry.name.to_lowercase().contains(&query) || entry.key.to_lowercase().contains(&query))
+            && (filters.region.is_empty() || entry.region.as_deref() == Some(filters.region.as_str()))
+            && (filters.reward.is_empty() || entry.reward_at(now) == Some(filters.reward.as_str()))
+            && (!filters.eligible || (hunt.trainer_level.is_some_and(|level| level >= entry.min_level) && boss_attempts(entry, hunt) > 0)))
+    }).collect();
+    let value = |entry: &BossEntry| entry.expected_value_at(now, &view.rmt_gem_prices)
+        .filter(|v| v.priced_drops > 0).map(|v| v.expected_gems).unwrap_or(-1.0);
+    match filters.sort {
+        BossSort::Region => {},
+        BossSort::Value => entries.sort_by(|a, b| value(b).total_cmp(&value(a))),
+        BossSort::Attempts => entries.sort_by_key(|entry| std::cmp::Reverse(boss_attempts(entry, hunt))),
+        BossSort::Damage => entries.sort_by(|a, b| b.damage_multiplier(hunt).unwrap_or(-1.0)
+            .total_cmp(&a.damage_multiplier(hunt).unwrap_or(-1.0))),
+    }
+    entries
+}
+
 fn draw_boss_catalog(
     ui: &mut egui::Ui,
     view: &BossView,
@@ -469,27 +499,9 @@ fn draw_boss_catalog(
         ui.checkbox(&mut filters.eligible, tr("Eligible bosses only"));
         if ui.button(tr("Reset filters")).clicked() { *filters = BossFilters::default(); }
     });
-    let query = filters.query.trim().to_lowercase();
-    let mut entries: Vec<_> = view.catalog.iter().filter(|entry| {
-        let active = view.arena.as_deref() == Some(entry.key.as_str()) ||
-            (view.auto && view.auto_key.as_deref() == Some(entry.key.as_str())) ||
-            view.request_key.as_deref() == Some(entry.key.as_str()) ||
-            optimistic_request == Some(entry.key.as_str());
-        active || ((query.is_empty() || entry.name.to_lowercase().contains(&query) || entry.key.to_lowercase().contains(&query))
-            && (filters.region.is_empty() || entry.region.as_deref() == Some(filters.region.as_str()))
-            && (filters.reward.is_empty() || entry.reward_at(now) == Some(filters.reward.as_str()))
-            && (!filters.eligible || (hunt.trainer_level.is_some_and(|level| level >= entry.min_level) && boss_attempts(entry, hunt) > 0)))
-    }).collect();
-    let value = |entry: &BossEntry| entry.expected_value_at(now, &view.rmt_gem_prices)
-        .filter(|v| v.priced_drops > 0).map(|v| v.expected_gems).unwrap_or(-1.0);
-    match filters.sort {
-        BossSort::Region => {},
-        BossSort::Value => entries.sort_by(|a, b| value(b).total_cmp(&value(a))),
-        BossSort::Attempts => entries.sort_by_key(|entry| std::cmp::Reverse(boss_attempts(entry, hunt))),
-        BossSort::Damage => entries.sort_by(|a, b| b.damage_multiplier(hunt).unwrap_or(-1.0)
-            .total_cmp(&a.damage_multiplier(hunt).unwrap_or(-1.0))),
-    }
+    let entries = filtered_bosses(view, hunt, optimistic_request, now, filters);
     if entries.is_empty() {
+        selected.clear();
         ui.label(tr("No bosses match these filters"));
         return;
     }
@@ -1540,6 +1552,25 @@ mod tests {
             items: Arc::new([(500, 4)].into()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn catalog_search_and_eligibility_keep_the_active_boss_visible() {
+        let first = boss_entry();
+        let mut second = first.clone();
+        second.key = "other".into();
+        second.name = "Other".into();
+        second.token_id = 999;
+        let mut view = BossView { catalog: vec![first.clone(), second.clone()], ..Default::default() };
+        let hunt = ready_hunt();
+        let mut filters = BossFilters { query: "oThEr".into(), ..Default::default() };
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, second.key);
+        filters.eligible = true;
+        assert!(filtered_bosses(&view, &hunt, None, 0, &filters).is_empty());
+        view.arena = Some(second.key.clone());
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, second.key);
+        filters = BossFilters { sort: BossSort::Attempts, ..Default::default() };
+        assert_eq!(filtered_bosses(&view, &hunt, None, 0, &filters)[0].key, first.key);
     }
 
     #[test]
