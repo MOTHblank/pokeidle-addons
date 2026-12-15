@@ -109,7 +109,7 @@ impl ControllerApp {
                             // session from its dedicated protected vault and
                             // the Firefox cookie DB. It never determines whether
                             // PokéIdle itself needs browser authentication.
-                            match NativeSession::start_verified(profile, bootstrap) {
+                            match NativeSession::start_verified(profile, bootstrap, || generation_state.load(Ordering::Acquire)!=generation) {
                                 Ok(native) => Ok(Some(native)),
                                 Err(error) => {
                                     browser_required =

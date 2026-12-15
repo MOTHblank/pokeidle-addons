@@ -33,7 +33,44 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 // 60 ms permits Watch's 120 ms pacing while keeping the native worker blocking
 // (not spinning) when the authenticated game has no market activity.
 const READ_TIMEOUT: Duration = Duration::from_millis(60);
-const WELCOME_TIMEOUT: Duration = Duration::from_secs(15);
+// Upstream app.js's pre-welcome watchdog allows 120s for initial login
+// and 40s of silence after the most recent server "vivo" progress frame.
+const WELCOME_TIMEOUT: Duration = Duration::from_secs(120);
+const WELCOME_PROGRESS_TIMEOUT: Duration = Duration::from_secs(40);
+// A local hard ceiling prevents a malfunctioning gateway from keeping a
+// Start or Firefox handoff pending indefinitely.
+const WELCOME_MAX_WAIT: Duration = Duration::from_secs(300);
+const WELCOME_READ_TIMEOUT: Duration = Duration::from_secs(2);
+
+struct WelcomeWait {
+    started: Instant,
+    last_progress: Option<Instant>,
+}
+impl WelcomeWait {
+    fn new(now: Instant) -> Self {
+        Self { started: now, last_progress: None }
+    }
+    fn progress(&mut self, now: Instant) {
+        self.last_progress = Some(now);
+    }
+    fn expired(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.started) >= WELCOME_MAX_WAIT ||
+            match self.last_progress {
+                Some(last) => now.saturating_duration_since(last) >= WELCOME_PROGRESS_TIMEOUT,
+                None => now.saturating_duration_since(self.started) >= WELCOME_TIMEOUT,
+            }
+    }
+    fn timeout_message(&self, now: Instant) -> &'static str {
+        if now.saturating_duration_since(self.started) >= WELCOME_MAX_WAIT {
+            "PokéIdle did not confirm the connection within the 5-minute login limit"
+        } else if self.last_progress.is_some() {
+            "PokéIdle login stalled: no server login progress for 40 seconds"
+        } else {
+            "PokéIdle did not confirm the connection: no login progress for 120 seconds"
+        }
+    }
+}
+
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(25);
 const CONNECTION_STALE_AFTER: Duration = Duration::from_secs(90);
 // Historical models are optional. Reference data is loaded only after a user
@@ -239,6 +276,20 @@ fn browser_login_required_frame(frame:&Value)->Option<&str> {
                 | "login.precisaNick"
         )=>Some(key),
         _=>None,
+    }
+}
+
+// Explicit terminal alerts from upstream ALERTAS_DO_SOCKET which are not
+// session expiry. Never retry or open Firefox automatically based on these
+// alerts during initial verification; preserve the saved credentials.
+fn login_blocked_frame(frame: &Value) -> Option<&str> {
+    if frame.get("t").and_then(Value::as_str) != Some("erro") { return None; }
+    match frame.get("chave").and_then(Value::as_str) {
+        Some(key) if matches!(key,
+            "auth.contaBanida" | "auth.ipBanido" | "auth.provedorBanido" |
+            "auth.contaExcluida" | "login.limiteOnlineIp" | "login.limiteOnlineIpLista"
+        ) => Some(key),
+        _ => None,
     }
 }
 
@@ -478,9 +529,12 @@ pub struct NativeSession {
 impl NativeSession {
     /// Establish the verified game WebSocket before handing ownership away
     /// from Firefox. This is blocking and MUST run on a background thread.
-    pub fn start_verified(profile: GameProfile, bootstrap: Value) -> Result<Self, String> {
+    pub fn start_verified(
+        profile: GameProfile, bootstrap: Value, cancelled: impl Fn() -> bool,
+    ) -> Result<Self, String> {
         let mut credentials = Credentials::parse(&bootstrap)?;
-        let initial = open_session(profile,&mut credentials)?;
+        let initial = open_session(profile,&mut credentials,&cancelled)?;
+        if cancelled() { return Err("Login verification canceled: launch changed".into()); }
         let legacy_twitch = bootstrap.get("twitch")
             .and_then(|value|value.get("token"))
             .and_then(Value::as_str)
@@ -861,7 +915,13 @@ fn set_live_read_timeout(socket: &mut GameSocket) -> Result<(), String> {
     result.map_err(|error| format!("Could not configure live PokéIdle updates: {error}"))
 }
 
-fn open_session(profile:GameProfile, credentials: &mut Credentials) -> Result<(GameSocket, Value), String> {
+fn open_session(
+    profile:GameProfile, credentials: &mut Credentials, cancelled: &impl Fn() -> bool,
+) -> Result<(GameSocket, Value), String> {
+    let check_cancel = || if cancelled() {
+        Err("Login verification canceled: launch changed".to_owned())
+    } else { Ok(()) };
+    check_cancel()?;
     crate::native_tls::ensure()?;
     let addrs = (credentials.host.as_str(), credentials.port)
         .to_socket_addrs().map_err(|_| "Could not find the PokéIdle server. Check your connection.".to_owned())?;
@@ -869,11 +929,13 @@ fn open_session(profile:GameProfile, credentials: &mut Credentials) -> Result<(G
     // unreachable on this machine.
     let mut stream = None;
     for address in addrs {
+        check_cancel()?;
         if let Ok(connected) = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT) {
             stream = Some(connected);
             break;
         }
     }
+    check_cancel()?;
     let stream = stream.ok_or_else(|| "Could not connect to PokéIdle. Check your internet connection.".to_owned())?;
     // TLS and the initial authenticated welcome are network round trips.
     // The 60 ms steady-state polling timeout must never apply to the
@@ -895,23 +957,48 @@ fn open_session(profile:GameProfile, credentials: &mut Credentials) -> Result<(G
         .map_err(|error| {
             // Distinguish expired/invalid game authorization from transient
             // TCP/DNS/TLS outages. Only authentication loss may open Firefox.
-            let response = error.to_string();
-            if response.contains("401") || response.contains("403") {
-                "AUTH_REQUIRED: PokéIdle refused native game authentication".to_owned()
-            } else {
-                format!("Secure connection to PokéIdle failed: {response}")
+            if let tungstenite::Error::Http(response) = &error {
+                if matches!(response.status().as_u16(), 401 | 403) {
+                    return "AUTH_REQUIRED: PokéIdle refused native game authentication".to_owned();
+                }
+                return format!("Secure connection to PokéIdle failed: HTTP {}", response.status().as_u16());
             }
+            format!("Secure connection to PokéIdle failed: {error}")
         })?;
+    check_cancel()?;
+    // Poll more frequently during login so an explicit Stop cancels a pending
+    // verification without waiting for the full upstream watchdog window.
+    let timeout = match socket.get_mut() {
+        tungstenite::stream::MaybeTlsStream::Plain(tcp) =>
+            tcp.set_read_timeout(Some(WELCOME_READ_TIMEOUT)),
+        tungstenite::stream::MaybeTlsStream::Rustls(tls) =>
+            tls.get_mut().set_read_timeout(Some(WELCOME_READ_TIMEOUT)),
+        _ => return Err("Unsupported native WebSocket TLS stream".into()),
+    };
+    timeout.map_err(|error| format!("PokéIdle login timeout setup failed: {error}"))?;
     socket.send(Message::Text(credentials.hello.clone().into()))
         .map_err(|error| format!("Could not send game hello: {error}"))?;
-    let until = Instant::now() + WELCOME_TIMEOUT;
-    while Instant::now() < until {
+    let mut wait = WelcomeWait::new(Instant::now());
+    crate::logging::info(&format!("{}: PokéIdle WebSocket connected; waiting for authenticated welcome", profile.label()));
+    while !wait.expired(Instant::now()) {
+        check_cancel()?;
         match socket.read() {
             Ok(Message::Text(text)) => {
                 if let Ok(frame) = serde_json::from_str::<Value>(text.as_ref()) {
                     if let Some(key)=browser_login_required_frame(&frame) {
                         return Err(format!(
                             "AUTH_REQUIRED: PokéIdle rejected the saved session ({key})"));
+                    }
+                    check_cancel()?;
+                    if frame.get("t").and_then(Value::as_str)==Some("vivo") {
+                        if wait.last_progress.is_none() {
+                            crate::logging::info(&format!("{}: PokéIdle server reports login in progress", profile.label()));
+                        }
+                        wait.progress(Instant::now());
+                        continue;
+                    }
+                    if let Some(key) = login_blocked_frame(&frame) {
+                        return Err(format!("PokéIdle blocked sign-in ({key}); check the game in Firefox"));
                     }
                     if frame.get("t").and_then(Value::as_str)==Some("sessao.renovada") {
                         apply_session_renewal(profile,credentials,&frame);
@@ -932,7 +1019,9 @@ fn open_session(profile:GameProfile, credentials: &mut Credentials) -> Result<(G
             _ => {}
         }
     }
-    Err("PokéIdle did not confirm the connection".into())
+    check_cancel()?;
+    let _ = socket.close(None);
+    Err(wait.timeout_message(Instant::now()).into())
 }
 
 #[cfg(test)]
@@ -1135,7 +1224,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
     // file and observe() is never called outside the already-decoded socket path.
     let mut pacing_collector = HuntPacingCollector::new(profile);
     while !stop.load(Ordering::Relaxed) {
-        match first_session.take().map(Ok).unwrap_or_else(|| open_session(profile,&mut credentials)) {
+        match first_session.take().map(Ok).unwrap_or_else(|| open_session(profile,&mut credentials,&|| stop.load(Ordering::Relaxed))) {
             Ok((mut socket, frame)) => {
                 crate::logging::info("Native PokéIdle WSS received authenticated welcome");
                 // The handshake already parsed this frame; all consumers borrow it.
@@ -2154,6 +2243,32 @@ mod tests {
         assert!(compact.automation_pending);
         assert!(compact.market_pending);
         assert!(compact.restock_pending);
+    }
+
+    #[test]
+    fn welcome_wait_uses_upstream_login_progress_and_bounded_deadline() {
+        let start = Instant::now();
+        let mut wait = WelcomeWait::new(start);
+        assert!(!wait.expired(start + Duration::from_secs(119)));
+        assert!(wait.expired(start + Duration::from_secs(120)));
+        wait.progress(start + Duration::from_secs(110));
+        assert!(!wait.expired(start + Duration::from_secs(149)));
+        assert!(wait.expired(start + Duration::from_secs(150)));
+        wait.progress(start + Duration::from_secs(140));
+        assert!(!wait.expired(start + Duration::from_secs(179)));
+        wait.progress(start + Duration::from_secs(290));
+        assert!(!wait.expired(start + Duration::from_secs(299)));
+        assert!(wait.expired(start + Duration::from_secs(300)));
+    }
+
+    #[test]
+    fn upstream_login_blocks_do_not_invalidate_cached_auth() {
+        let frame = serde_json::json!({"t":"erro","chave":"login.limiteOnlineIpLista"});
+        assert_eq!(login_blocked_frame(&frame), Some("login.limiteOnlineIpLista"));
+        assert_eq!(browser_login_required_frame(&frame), None);
+        assert!(!authentication_rejected("PokéIdle blocked sign-in (login.limiteOnlineIpLista)"));
+        assert_eq!(login_blocked_frame(&serde_json::json!({"t":"vivo"})), None);
+        assert_eq!(login_blocked_frame(&serde_json::json!({"t":"erro","chave":"auth.sessaoInvalida"})), None);
     }
 
     #[test]

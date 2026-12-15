@@ -642,7 +642,7 @@ impl ControllerApp {
                                         return Err("Login verification canceled: launch changed".into());
                                     }
                                     crate::native_tls::ensure()?;
-                                    let native = NativeSession::start_verified(profile, bootstrap)?;
+                                    let native = NativeSession::start_verified(profile, bootstrap, || generation_state.load(Ordering::Acquire)!=generation)?;
                                     if generation_state.load(Ordering::Acquire)!=generation {
                                         native.stop();
                                         return Err("Login verification canceled: launch changed".into());
