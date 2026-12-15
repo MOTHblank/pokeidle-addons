@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 mod pokemon_art;
+mod disk_cache;
 
 mod generated {
     include!("native_visual_assets.generated.rs");
@@ -197,10 +198,10 @@ fn valid_image(bytes: &[u8]) -> bool {
 
 fn load_worker_image(client: &reqwest::blocking::Client, root: &std::path::Path,
                      request: &Request) -> Option<Vec<u8>> {
-    let path = root.join(format!("{}-{}.img", request.kind.key(), request.id));
-    if let Ok(bytes) = std::fs::read(&path) {
+    let name = format!("{}-{}.img", request.kind.key(), request.id);
+    if let Some(bytes) = disk_cache::read(root,&name,MAX_IMAGE_BYTES) {
         if valid_image(&bytes) { return Some(bytes); }
-        let _ = std::fs::remove_file(&path);
+        disk_cache::discard(root,&name);
     }
     for url in &request.urls {
         let Ok(response) = client.get(url).send().and_then(|r|r.error_for_status())
@@ -213,10 +214,7 @@ fn load_worker_image(client: &reqwest::blocking::Client, root: &std::path::Path,
             !valid_image(&bytes) { continue; }
         // A failure to write the cache must never hide a successfully
         // downloaded texture from this session.
-        let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, &bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, &path);
-        }
+        disk_cache::write(root,&name,&bytes);
         return Some(bytes);
     }
     None
@@ -237,6 +235,8 @@ impl Default for VisualCache {
                 .spawn(move || {
                     let root = cache_dir();
                     let _ = std::fs::create_dir_all(&root);
+                    static PREPARED:OnceLock<()>=OnceLock::new();
+                    PREPARED.get_or_init(||disk_cache::prepare(&root));
                     let Ok(client) = reqwest::blocking::Client::builder()
                         .timeout(std::time::Duration::from_secs(8))
                         .connect_timeout(std::time::Duration::from_secs(3))

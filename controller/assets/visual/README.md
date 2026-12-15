@@ -49,3 +49,7 @@ A tabela `upstream-hoenn-economy.tsv` contém 120 valores base de venda e chance
 ### Golpes e Outland (v1.542.6)
 
 `upstream-movesets-v1542.tsv` contém 13.264 golpes de 1.224 espécies, extraídos de `shared/golpes-planilhas.mjs` na ordem de precedência de `TABELAS` e das funções Mega/Outland. O cooldown segue `shared/cooldown-golpes.mjs`. A tabela anterior de v1.465.1 foi substituída. `upstream-outland-base.tsv` contém o mapa de nomes do upstream; variantes sem tabela própria herdam os seis atributos base e os golpes finais da espécie base, mantendo seus próprios tipos. Não copie golpes antigos de variantes removidas da planilha.
+
+### Limites do cache em disco
+
+O cache visual compartilhado tem orçamento de 64 MiB e 4.096 arquivos reconhecidos. Na inicialização, o worker remove fontes antigas `outfit-<id>.img/.json` e temporários abandonados; imagens finais e catálogos compartilhados são mantidos por recência de acesso. Novos outfits são baixados somente em memória para extrair a imagem estática. A gravação é opcional quando não há espaço ou a limpeza falha. Nenhum perfil Firefox, histórico, login ou configuração é removido. Arquivos desconhecidos e subpastas não são tocados.
