@@ -791,6 +791,7 @@ fn draw_boss_details(
             }
 
             let ready = live
+                && !view.tower.busy()
                 && view.state_known
                 && !view.busy
                 && !view.auto
@@ -1299,8 +1300,8 @@ fn value_text(value: Option<&BossAttemptValue>, divisor: f64) -> String {
 }
 
 fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: u64,
-    index: usize, catalog: Option<&ItemCatalog>) {
-    egui::CollapsingHeader::new(tr("Eternal Tower — planner"))
+    index: usize, catalog: Option<&ItemCatalog>, live: bool, action:&mut Option<GameCommand>) {
+    egui::CollapsingHeader::new(tr("Eternal Tower"))
         .id_salt(("tower-planner", index)).default_open(false).show(ui, |ui| {
             let tower = &view.tower;
             let tokens = hunt.items.get(&tower::TOKEN_ID).copied().unwrap_or(0);
@@ -1333,7 +1334,76 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                 ui.label(format!("{}: {} · {}: {}", tr("Weekly best floor"), best,
                     tr("Rank"), tower.weekly_rank.map(|n| n.to_string()).unwrap_or_else(|| "—".into())));
             }
-            ui.label(tr("Planning only. Estimates assume one reward roll per cleared guardian floor; weekly prizes and other gains are excluded."));
+            if !tower.status.is_empty() { ui.label(tr_dynamic(tower.status.clone())); }
+            if let Some(warning) = &tower.warning { ui.label(RichText::new(tr_dynamic(warning.clone())).color(WARN)); }
+            if tower.active == Some(true) {
+                let mut party:Vec<_> = hunt.pokemon_roster.iter().filter(|p|p.slot.is_some()).collect();
+                party.sort_by_key(|p| p.slot);
+                ui.horizontal_wrapped(|ui| {
+                    for p in &party {
+                        resource_chip(ui,&format!("{} · Lv {} · HP {}/{}",p.name,p.level,
+                            p.hp.map(|n|n.to_string()).unwrap_or_else(||"—".into()),
+                            p.max_hp.map(|n|n.to_string()).unwrap_or_else(||"—".into())));
+                    }
+                });
+                if let Some(choice) = tower.choice.as_ref() {
+                    let seconds = choice.deadline.saturating_sub(now.saturating_mul(1000)) / 1000;
+                    ui.label(format!("{}: {}s",tr("Choose next floor bonus"),seconds));
+                    ui.ctx().request_repaint_after(Duration::from_secs(1));
+                    if live && tower.choice_available() && choice.deadline > now.saturating_mul(1000) {
+                        let mut choose = |option:&str,pokemon_id:Option<u64>| {
+                            *action=Some(GameCommand::TowerChoice {floor:choice.floor,deadline:choice.deadline,option:option.into(),pokemon_id});
+                        };
+                        ui.horizontal_wrapped(|ui| {
+                            if choice.guardian {
+                                if ui.button(tr("Heal 15%")).clicked() { choose("cura",None); }
+                                for p in &party {
+                                    if p.hp == Some(0) && ui.button(format!("{} {}",tr("Revive 5%"),p.name)).clicked() {
+                                        choose("reviver",Some(p.id));
+                                    } else if p.hp.is_some_and(|hp|hp>0) && !tower.aoe.contains(&p.id)
+                                        && ui.button(format!("{} {}",tr("AoE"),p.name)).clicked() {
+                                        choose("aoe",Some(p.id));
+                                    }
+                                }
+                            } else {
+                                if ui.button(tr("Damage +10%")).clicked() { choose("dano",None); }
+                                if ui.button(tr("Defense +10%")).clicked() { choose("defesa",None); }
+                            }
+                        });
+                    } else { ui.label(tr("Waiting for server choice resolution")); }
+                }
+                if let (Some(floor),Some(target)) = (tower.floor,tower.target) {
+                    let key = ui.id().with(("tower-exit-confirm",index,floor,target));
+                    let mut confirm = ui.ctx().data_mut(|d| d.get_temp::<bool>(key).unwrap_or(false));
+                    ui.checkbox(&mut confirm,tr("Leaving ends today's run without refund"));
+                    if ui.add_enabled(live && confirm && tower.leave_available(),egui::Button::new(tr("Leave Tower"))).clicked() {
+                        *action=Some(GameCommand::TowerLeave {floor,target});
+                        confirm=false;
+                    }
+                    ui.ctx().data_mut(|d|d.insert_temp(key,confirm));
+                }
+            } else if !tower.busy() {
+                let key = ui.id().with(("tower-entry-target",index));
+                let mut target = ui.ctx().data_mut(|d|d.get_temp::<u8>(key).unwrap_or(10));
+                egui::ComboBox::from_id_salt(("tower-entry-target",index)).selected_text(format!("{} {}",tr("Target floor"),target))
+                    .show_ui(ui,|ui|{ for n in tower::TARGETS { ui.selectable_value(&mut target,n,format!("{} {} · {} {}",tr("Floor"),n,n/10,tr("tokens"))); } });
+                ui.ctx().data_mut(|d|d.insert_temp(key,target));
+                let confirm_key = ui.id().with(("tower-entry-confirm",index,target));
+                let mut confirm = ui.ctx().data_mut(|d|d.get_temp::<bool>(confirm_key).unwrap_or(false));
+                ui.checkbox(&mut confirm, tr("Spend tokens once today; party is locked and leaving is final"));
+                if tower.next_reset_ms.is_some_and(|reset|reset.saturating_sub(now.saturating_mul(1000)) < 30*60*1000) {
+                    ui.label(RichText::new(tr("Daily reset is less than 30 minutes away")).color(WARN));
+                }
+                let ready = live && confirm && !view.busy && view.state_known && !view.auto && view.arena.is_none()
+                    && tower.can_enter(target,hunt,now.saturating_mul(1000),Instant::now());
+                if ui.add_enabled(ready,egui::Button::new(tr("Enter Tower"))).clicked() {
+                    *action=Some(GameCommand::TowerStart(target));
+                    confirm=false;
+                }
+                ui.ctx().data_mut(|d|d.insert_temp(confirm_key,confirm));
+                ui.label(tr("Entry routes through Center; the original ordinary hunt is restored after the run when safe."));
+            }
+            ui.label(tr("Estimates assume one reward roll per cleared guardian floor; weekly prizes and other gains are excluded."));
             let id = ui.id().with(("tower-clear-limit", index));
             let mut cleared = ui.ctx().data_mut(|d| d.get_temp::<u8>(id).unwrap_or(100));
             ui.add(egui::Slider::new(&mut cleared, 0..=100).text(tr("Assumed cleared floor")));
@@ -1364,7 +1434,18 @@ fn draw_tower_planner(ui: &mut egui::Ui, view: &BossView, hunt: &HuntView, now: 
                 ui.separator();
             }
             ui.label(tr("Weekly ranking: 50 diamonds (1st), 20 (2nd–10th), 5 (11th–100th); not included in gem estimates."));
-            ui.label(tr("Milestones: floors 20, 60, 100."));
+            ui.label(format!("{}: {:?}",tr("Unlocked Tower milestones"),tower.milestones));
+            egui::CollapsingHeader::new(tr("Tower run history")).id_salt(("tower-history",index)).show(ui,|ui|{
+                if view.tower_runs.is_empty() { ui.label(tr("No completed Tower runs recorded")); }
+                for run in view.tower_runs.iter().rev().take(20) {
+                    ui.label(format!("{} {} / {} · {}{}",
+                        tr("Cleared floor"),run.cleared_floor,run.target,run.reason,if run.partial {" (partial log)"}else{""}));
+                    for (&id,&qty) in &run.drops {
+                        ui.label(format!("{} ×{}",crate::native_items::display_name(catalog,id),qty));
+                    }
+                    if let Some(ms)=run.duration_ms {ui.label(format!("{}: {}s",tr("Duration"),ms/1000));}
+                }
+            });
         });
 }
 
@@ -1539,7 +1620,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             }
             ui.add_space(10.0);
 
-            draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref());
+            draw_tower_planner(ui, &view, &hunt, now, index, app.inventory_catalog.as_deref(), live, &mut action);
             ui.add_space(10.0);
             draw_token_optimizer(ui, &view, &hunt, now, index);
             ui.add_space(10.0);

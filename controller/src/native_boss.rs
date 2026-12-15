@@ -431,6 +431,8 @@ pub struct BossStatistics {
 struct BossJournal {
     entries: Vec<BossLoot>,
     statistics: BTreeMap<String, BossStatistics>,
+    #[serde(default)]
+    tower_runs: Vec<tower::TowerRun>,
 }
 
 impl BossJournal {
@@ -492,6 +494,7 @@ pub struct BossView {
     pub server_victories: Option<BTreeMap<String, u64>>,
     pub server_clock: Option<(u64, Instant)>,
     pub tower: tower::TowerView,
+    pub tower_runs: Arc<Vec<tower::TowerRun>>,
 }
 
 impl BossView {
@@ -718,6 +721,14 @@ impl LootWriter {
         Ok((Self { entries, wake: Some(wake), worker: Some(worker), status },
             existing, load_warning))
     }
+    fn append_tower(&self, run:tower::TowerRun) {
+        if let Ok(mut journal) = self.entries.lock() {
+            journal.tower_runs.push(run);
+            if journal.tower_runs.len() > 365 { journal.tower_runs.remove(0); }
+            if let Ok(mut state) = self.status.lock() { state.unsaved = true; }
+            if let Some(wake) = self.wake.as_ref() { let _ = wake.try_send(()); }
+        }
+    }
     fn append(&self, item: BossLoot) {
         if let Ok(mut entries) = self.entries.lock() {
             entries.record_victory(item);
@@ -773,6 +784,7 @@ impl BossManager {
         Self {
             view: BossView {
                 log: Arc::new(log.entries), statistics: Arc::new(log.statistics),
+                tower_runs: Arc::new(log.tower_runs),
                 storage_warning, write_status, ..Default::default()
             },
             trip: None,
@@ -819,6 +831,7 @@ impl BossManager {
     }
     pub fn start(&mut self, key: &str, repeat: bool, hunt: &HuntView,
                  navigator: &mut HuntNavigator, now: Instant) -> Result<(), String> {
+        if self.view.tower.busy() { return Err("Finish the Tower run before entering a boss".into()); }
         if self.trip.is_some() { return Err("A boss trip is already in progress".into()); }
         if self.view.auto || self.view.arena.is_some() {
             return Err("A boss encounter or server repetition is already active".into());
@@ -953,6 +966,13 @@ impl BossManager {
                 raw.saturating_mul(1000)
             } else { raw };
             self.view.server_clock = Some((ms, Instant::now()));
+        }
+        if let Some(mut run) = self.view.tower.take_completed() {
+            run.finished_at = self.view.now_seconds();
+            let runs = Arc::make_mut(&mut self.view.tower_runs);
+            runs.push(run.clone());
+            if runs.len() > 365 { runs.remove(0); }
+            if let Some(writer) = &self.writer { writer.append_tower(run); }
         }
         if frame.get("t").and_then(Value::as_str) == Some("welcome") {
             self.view.server_victories = None;
@@ -1360,7 +1380,7 @@ impl BossManager {
         self.view.state_known = false;
         self.view.server_victories = None;
         self.view.server_clock = None;
-        self.view.tower = tower::TowerView::default();
+        self.view.tower.on_disconnect();
         self.view.catalog.clear();
         self.view.auto = false;
         self.view.auto_key = None;

@@ -1216,6 +1216,44 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     // browser or replay unconfirmed writes after reconnect.
                     let mut send_failed = false;
                     while let Ok(command) = command_rx.try_recv() {
+                        if matches!(&command, GameCommand::TowerStart(_) | GameCommand::TowerChoice {..} | GameCommand::TowerLeave {..}) {
+                            let now = Instant::now();
+                            let server_ms = boss_manager.view.now_seconds().saturating_mul(1000);
+                            let boss_busy = boss_manager.active() || !boss_manager.view.state_known
+                                || boss_manager.view.auto || boss_manager.view.arena.is_some();
+                            let result = match command {
+                                GameCommand::TowerStart(target) => {
+                                    if boss_busy { Err("Finish the boss trip before entering Tower".to_owned()) }
+                                    else {
+                                        boss_manager.view.tower.start(target,&hunt_intel.view,&mut navigator,server_ms,now)
+                                            .map(|()| { hunt_intel.cancel_hunt_intent(); None })
+                                    }
+                                }
+                                GameCommand::TowerChoice {floor,deadline,option,pokemon_id} =>
+                                    boss_manager.view.tower.choose(floor,deadline,&option,pokemon_id,&hunt_intel.view,server_ms).map(Some),
+                                GameCommand::TowerLeave {floor,target} =>
+                                    boss_manager.view.tower.leave(floor,target).map(Some),
+                                _ => unreachable!(),
+                            };
+                            match result {
+                                Ok(Some(payload)) => {
+                                    if socket.send(Message::Text(payload.to_string().into())).is_err() { send_failed=true; }
+                                }
+                                Ok(None) => {}
+                                Err(error) => { boss_manager.view.tower.warning=Some(error); }
+                            }
+                            boss_manager.publish(&boss);
+                            if send_failed { break; }
+                            continue;
+                        }
+                        if boss_manager.view.tower.busy() && matches!(&command,
+                            GameCommand::Hunt(_) | GameCommand::Center | GameCommand::GiveUp |
+                            GameCommand::TeamMove {..} | GameCommand::TeamActive(_) | GameCommand::OutlandTier(_) |
+                            GameCommand::BossStart {..} | GameCommand::BossStop | GameCommand::BossLeave) {
+                            boss_manager.view.tower.warning = Some("Finish Tower before changing destination or party".into());
+                            boss_manager.publish(&boss);
+                            continue;
+                        }
                         if let GameCommand::BossStart {key,repeat} = &command {
                             match boss_manager.start(key, *repeat,
                                 &hunt_intel.view, &mut navigator, Instant::now()) {
@@ -1357,9 +1395,24 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                         }
                     }
                     if send_failed { break; }
+                    let tower_status = boss_manager.view.tower.status.clone();
+                    let tower_warning = boss_manager.view.tower.warning.clone();
+                    let tower_busy = boss_manager.view.tower.busy();
+                    let server_ms = boss_manager.view.now_seconds().saturating_mul(1000);
+                    if let Some(payload) = boss_manager.view.tower.next_action(&hunt_intel.view,&mut navigator,server_ms,Instant::now()) {
+                        if socket.send(Message::Text(payload.to_string().into())).is_err() { break; }
+                    }
+                    if boss_manager.view.tower.status != tower_status || boss_manager.view.tower.warning != tower_warning
+                        || boss_manager.view.tower.busy() != tower_busy {
+                        boss_manager.publish(&boss);
+                    }
+                    if !boss_manager.view.tower.allows_navigation() {
+                        navigator.cancel();
+                        hunt_intel.cancel_hunt_intent();
+                    }
                     let boss_phase = boss_manager.view.phase.clone();
                     let boss_warning = boss_manager.view.warning.clone();
-                    if let Some(command) = boss_manager.next_action(
+                    if !boss_manager.view.tower.busy() && let Some(command) = boss_manager.next_action(
                         &hunt_intel.view, &mut navigator, Instant::now()) {
                         if socket.send(Message::Text(command.wire().to_string().into())).is_err() {
                             boss_manager.view.warning = Some("Boss command failed to send".into());
@@ -1390,7 +1443,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     // The 60 ms worker wake catches narrow travel openings for
                     // hunts and Center. BossManager owns both legs of boss travel
                     // so its token validation and lifecycle remain authoritative.
-                    if !navigator.boss_pending() {
+                    if boss_manager.view.tower.allows_navigation() && !navigator.boss_pending() {
                         if let Some(command) = navigator.next_action(&hunt_intel.view, Instant::now()) {
                             let mut allowed = true;
                             if let GameCommand::Hunt(slug) = &command {
@@ -1453,7 +1506,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                         hunt_intel.view.automation.as_ref(),
                     );
                     // Only queue management; neither matchmaking path touches hunts.
-                    if last_pvp_tick.elapsed() >= Duration::from_secs(1) {
+                    if !boss_manager.view.tower.busy() && last_pvp_tick.elapsed() >= Duration::from_secs(1) {
                         let toggle_epoch = pvp_toggle_epoch.load(Ordering::Acquire);
                         if toggle_epoch != seen_pvp_toggle_epoch {
                             seen_pvp_toggle_epoch = toggle_epoch;
