@@ -420,7 +420,7 @@ pub fn finalize_capture_stages(reference:&mut Reference){
         // the national Pokémon whose art or types they may reuse.
         if !special_capture_species(id){
             reference.capture_stages.insert(id,
-                if (2001..=2047).contains(&id){100}else{cap});
+                if (2001..=2058).contains(&id){100}else{cap});
         }
     }
 }
@@ -645,7 +645,7 @@ pub fn pokemon_grade(mon: &PokemonInfo, reference: Option<&Reference>) -> Option
 /// Mega signature attack or legacy cooldown is inserted.
 fn apply_upstream_movesets(reference:&mut Reference) {
     let mut by_id:BTreeMap<u64,Vec<ReferenceMove>>=BTreeMap::new();
-    for line in include_str!("../assets/visual/upstream-movesets-v1408.tsv").lines() {
+    for line in include_str!("../assets/visual/upstream-movesets-v1542.tsv").lines() {
         if line.starts_with('#')||line.is_empty(){continue}
         let fields=line.split('\t').collect::<Vec<_>>();
         if fields.len()!=5 {continue}
@@ -670,9 +670,38 @@ fn apply_upstream_movesets(reference:&mut Reference) {
             by_id.entry(canonical_species_id(id)).or_insert(moves);
         }
     }
+    let explicit_outland:BTreeSet<u64>=by_id.keys().copied()
+        .filter(|id|(2001..=2058).contains(id)).collect();
     for (id,moves) in by_id {
         if let Some(species)=reference.species.get_mut(&id) {
             species.moves=moves;
+        }
+    }
+    inherit_outland_bases(reference,&explicit_outland);
+}
+
+/// Mirror herdar-base-outland.mjs: inherit six base stats and, unless an
+/// explicit Outland sheet exists, the base species' final moveset. Preserve
+/// the variant's own types and leave unavailable base data untouched.
+fn inherit_outland_bases(reference:&mut Reference,explicit:&BTreeSet<u64>) {
+    const PREFIXES:&[&str]=&["Brave ","Tribal ","Ancient ","War ","Furious ","Charged ","Magnetic ","Evil ","Freezing ","Psy ","Heavy ","Milch-","Roll ","Hard ","Brute ","Enraged ","Dark ","Trickmaster ","Banshee ","Taekwondo ","Enigmatic ","Magma ","Toxic "];
+    let names:BTreeMap<&str,u64>=include_str!("../assets/visual/upstream-outland-base.tsv")
+        .lines().filter_map(|line|{
+            let (name,id)=line.split_once('\t')?;
+            Some((name,id.parse().ok()?))
+        }).collect();
+    for id in 2001..=2058 {
+        let Some(variant)=reference.species.get(&id) else{continue};
+        let name=variant.name.trim();
+        let base_name=PREFIXES.iter().find_map(|prefix|name.strip_prefix(*prefix))
+            .unwrap_or(name).to_ascii_lowercase();
+        let Some(base_id)=names.get(base_name.as_str()) else{continue};
+        let Some(base)=reference.species.get(base_id) else{continue};
+        let stats=base.base.clone();
+        let moves=(!explicit.contains(&id)).then(||base.moves.clone());
+        if let Some(variant)=reference.species.get_mut(&id) {
+            variant.base=stats;
+            if let Some(moves)=moves { variant.moves=moves; }
         }
     }
 }
@@ -763,7 +792,7 @@ pub fn bestiary_bp_by_type(view: &HuntView, reference: &Reference) -> BTreeMap<S
         for spawn in &hunt.species {
             let id = spawn.id;
             if id == 0
-                || (2001..=2047).contains(&id)
+                || (2001..=2058).contains(&id)
                 || (10501..=10548).contains(&id)
                 || megas.contains_key(&id)
                 || is_legendary_or_mythical(id)
@@ -1278,14 +1307,14 @@ mod tests {
         assert!(result.trainer_xp_per_kill>result.pokemon_xp_per_kill);
     }
     #[test]
-    fn upstream_v1408_movesets_cover_new_stages_and_megas() {
-        let sheet=include_str!("../assets/visual/upstream-movesets-v1408.tsv");
+    fn upstream_v1542_movesets_cover_new_stages_and_megas() {
+        let sheet=include_str!("../assets/visual/upstream-movesets-v1542.tsv");
         let rows=sheet.lines().filter(|row|!row.starts_with('#')&&!row.is_empty())
             .collect::<Vec<_>>();
-        assert_eq!(rows.len(),13_530,"upstream v1.465.1 moves changed");
+        assert_eq!(rows.len(),13_264,"upstream v1.542.6 moves changed");
         let ids=rows.iter().filter_map(|row|row.split('\t').next())
             .collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(ids.len(),1_248,"upstream v1.465.1 species changed");
+        assert_eq!(ids.len(),1_224,"upstream v1.542.6 species changed");
         let mut reference=Reference::default();
         for id in [1,19,765,775,4076,8800,9006,9359,9800] {
             reference.species.insert(id,ReferenceSpecies {
@@ -1306,6 +1335,40 @@ mod tests {
         assert!(reference.species[&9006].moves.iter().any(|move_|
             move_.power==600.0 && move_.cooldown==60_000.0));
     }
+    #[test]
+    fn v1542_reworked_moves_and_outland_inheritance() {
+        let mut reference=Reference::default();
+        for (id,name,types,base) in [
+            (123,"Scyther",vec!["BUG","FLYING"],100.0),
+            (2006,"Furious Scyther",vec!["BUG","STEEL"],1.0),
+            (214,"Heracross",vec!["BUG","FIGHTING"],200.0),
+            (2005,"War Heracross",vec!["BUG","FIGHTING"],2.0),
+            (454,"Toxicroak",vec!["POISON","FIGHTING"],300.0),
+            (2054,"Toxic Toxicroak",vec!["POISON","FIGHTING"],3.0),
+            (732,"Trumbeak",vec!["NORMAL","FLYING"],4.0),
+        ] {
+            reference.species.insert(id,ReferenceSpecies{
+                name:name.into(),types:types.into_iter().map(str::to_owned).collect(),
+                base:vec![base;6],moves:Vec::new(),
+            });
+        }
+        apply_upstream_movesets(&mut reference);
+        let base=&reference.species[&123];
+        let variant=&reference.species[&2006];
+        assert!(!base.moves.is_empty());
+        assert_eq!(variant.base,base.base);
+        assert_eq!(variant.types,vec!["BUG","STEEL"]);
+        assert_eq!(variant.moves.len(),base.moves.len());
+        for (x,y) in variant.moves.iter().zip(&base.moves) {
+            assert_eq!((&x.move_type,x.special,x.power,x.cooldown),(&y.move_type,y.special,y.power,y.cooldown));
+        }
+        assert_eq!(reference.species[&2054].base,vec![300.0;6]);
+        assert_eq!(reference.species[&2054].moves.len(),reference.species[&454].moves.len());
+        assert_eq!(reference.species[&214].moves.len(),12);
+        assert_eq!(reference.species[&732].moves.len(),9);
+        assert!(reference.species[&732].moves.iter().all(|m|m.min_level==1));
+    }
+
     #[test]
     fn authoritative_bonus_xp_overrides_reconstructed_sources(){
         let mut view=HuntView::default();
