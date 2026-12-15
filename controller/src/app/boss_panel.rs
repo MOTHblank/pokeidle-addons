@@ -350,17 +350,17 @@ fn draw_boss_selector(
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(&entry.name).strong().size(12.0).color(TEXT));
+                    ui.label(RichText::new(&entry.name).strong().size(crate::app::typography::CONTROL).color(TEXT));
                     ui.label(
                         RichText::new(format!(
                             "{} · Lv {}",
                             boss_type_label(entry), fight_level,
                         ))
-                        .size(9.0)
+                        .size(crate::app::typography::MICRO)
                         .color(MUTED),
                     );
                     if let Some(reward) = boss_reward_label(entry, now) {
-                        ui.label(RichText::new(reward).size(9.0).color(ACCENT));
+                        ui.label(RichText::new(reward).size(crate::app::typography::MICRO).color(ACCENT));
                     }
                     if view.rmt_prices_ready {
                         if let Some(val) = entry
@@ -373,7 +373,7 @@ fn draw_boss_selector(
                                     format_gems(val.expected_gems),tr("Gems"),
                                     tr("try"),
                                 ))
-                                .size(9.0)
+                                .size(crate::app::typography::MICRO)
                                 .color(GOOD),
                             );
                         }
@@ -383,14 +383,14 @@ fn draw_boss_selector(
                     ui.vertical(|ui| {
                         ui.label(
                             RichText::new(format!("{} {}", attempts, tr("entries")))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .strong()
                                 .color(TEXT),
                         );
                         if let Some(availability) = availability {
                             ui.label(
                                 RichText::new(availability)
-                                    .size(9.0)
+                                    .size(crate::app::typography::MICRO)
                                     .strong()
                                     .color(availability_color),
                             );
@@ -501,7 +501,7 @@ fn draw_boss_catalog(
         if filters.sort == BossSort::Region && entry.region != last_region {
             if last_region.is_some() { ui.add_space(7.0); }
             if let Some(heading) = boss_region_heading(entry) {
-                ui.label(RichText::new(heading).size(10.0).strong().color(ACCENT));
+                ui.label(RichText::new(heading).size(crate::app::typography::CAPTION).strong().color(ACCENT));
                 ui.add_space(4.0);
             }
             last_region = entry.region.clone();
@@ -520,7 +520,7 @@ fn draw_boss_weaknesses(
 ) {
     if types.is_empty() { return; }
     let Some(reference) = reference else {
-        ui.label(RichText::new(tr("Loading Pokémon data...")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("Loading Pokémon data...")).size(crate::app::typography::CAPTION).color(MUTED));
         return;
     };
     let weaknesses = TYPE_ORDER.iter().filter_map(|kind| {
@@ -528,9 +528,9 @@ fn draw_boss_weaknesses(
         (multiplier > 1.0 + f64::EPSILON).then_some((*kind, multiplier))
     }).collect::<Vec<_>>();
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr("Weak to")).size(10.0).color(MUTED));
+        ui.label(RichText::new(tr("Weak to")).size(crate::app::typography::CAPTION).color(MUTED));
         if weaknesses.is_empty() {
-            ui.label(RichText::new(tr("No type weakness")).size(10.0).color(DIM));
+            ui.label(RichText::new(tr("No type weakness")).size(crate::app::typography::CAPTION).color(DIM));
         } else {
             for (kind, multiplier) in weaknesses {
                 resource_chip(ui, &format!(
@@ -573,13 +573,13 @@ fn draw_boss_details(
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new(&entry.name).size(14.0).strong().color(TEXT));
+            ui.label(RichText::new(&entry.name).size(crate::app::typography::CARD_TITLE).strong().color(TEXT));
             ui.horizontal_wrapped(|ui| {
                 for kind in &entry.types {
-                    ui.label(RichText::new(atlas_type_name(kind)).size(10.0).color(ACCENT));
+                    ui.label(RichText::new(atlas_type_name(kind)).size(crate::app::typography::CAPTION).color(ACCENT));
                 }
                 if entry.types.is_empty() {
-                    ui.label(RichText::new(tr("Type data unavailable")).size(10.0).color(DIM));
+                    ui.label(RichText::new(tr("Type data unavailable")).size(crate::app::typography::CAPTION).color(DIM));
                 }
             });
             ui.add_space(6.0);
@@ -674,10 +674,10 @@ fn draw_boss_details(
             if !todays_drops.is_empty() {
                 ui.add_space(7.0);
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(tr("Today's drops")).size(10.0).strong().color(TEXT));
+                    ui.label(RichText::new(tr("Today's drops")).size(crate::app::typography::CAPTION).strong().color(TEXT));
                     ui.label(
                         RichText::new(format!("({})", tr("7d RMT gems avg")))
-                            .size(9.0)
+                            .size(crate::app::typography::MICRO)
                             .color(DIM),
                     );
                 });
@@ -712,9 +712,9 @@ fn draw_boss_details(
                         tr("No gem sales (7d)").to_owned()
                     };
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new(item_name).size(10.0).color(TEXT));
-                        ui.label(RichText::new(rate).size(10.0).color(MUTED));
-                        ui.label(RichText::new(price_text).size(10.0).color(GOOD));
+                        ui.label(RichText::new(item_name).size(crate::app::typography::CAPTION).color(TEXT));
+                        ui.label(RichText::new(rate).size(crate::app::typography::CAPTION).color(MUTED));
+                        ui.label(RichText::new(price_text).size(crate::app::typography::CAPTION).color(GOOD));
                     });
                 }
             }
@@ -737,7 +737,7 @@ fn draw_boss_details(
                 ui.add_space(7.0);
                 ui.label(
                     RichText::new(tr("Restock is off for this account."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(MUTED),
                 );
             }
@@ -768,7 +768,7 @@ fn draw_boss_details(
                     };
                     ui.label(
                         RichText::new(progress)
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .strong()
                             .color(WARN),
                     );
@@ -801,7 +801,7 @@ fn draw_boss_details(
                     };
                     ui.label(
                         RichText::new(progress)
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .strong()
                             .color(WARN),
                     );
@@ -849,7 +849,7 @@ fn draw_boss_status_card(
             ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(tr("Boss status"))
-                        .size(13.0)
+                        .size(crate::app::typography::BODY)
                         .strong()
                         .color(TEXT),
                 );
@@ -881,10 +881,10 @@ fn draw_boss_status_card(
                 }
             }
             if let Some(warning) = view.warning.as_deref() {
-                ui.label(RichText::new(tr(warning)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(warning)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Some(warning) = hunt.navigation_warning.as_deref() {
-                ui.label(RichText::new(tr(warning)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(warning)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Some(error) = app.workspace.boss_action_error[index].clone() {
                 ui.add_space(5.0);
@@ -895,7 +895,7 @@ fn draw_boss_status_card(
                     .inner_margin(egui::Margin::symmetric(9, 6))
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(error).size(10.0).color(BAD));
+                            ui.label(RichText::new(error).size(crate::app::typography::CAPTION).color(BAD));
                             if ui.small_button(tr("Dismiss")).clicked() {
                                 app.workspace.boss_action_error[index] = None;
                             }
@@ -941,7 +941,7 @@ fn draw_boss_status_card(
                             .fill(WARN.linear_multiply(0.14))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.7))));
                         ui.label(RichText::new(tr("Waiting for server confirmation…"))
-                            .size(10.0).color(WARN));
+                            .size(crate::app::typography::CAPTION).color(WARN));
                     } else if can_stop && ui.button(stop_label)
                         .on_hover_text(if pending_entry {
                             tr("Cancel the pending boss request")
@@ -963,7 +963,7 @@ fn draw_boss_status_card(
                             .fill(WARN.linear_multiply(0.14))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.7))));
                         ui.label(RichText::new(tr("Returning to the saved hunt…"))
-                            .size(10.0).color(WARN));
+                            .size(crate::app::typography::CAPTION).color(WARN));
                     } else if can_leave && ui.add(
                         egui::Button::new(RichText::new(leave_label).color(WARN))
                             .stroke(Stroke::new(1.0, WARN.linear_multiply(0.5))),
@@ -985,7 +985,7 @@ fn draw_boss_status_card(
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("Leaving an active boss encounter may forfeit its entry. Confirm?"))
-                                .size(11.0)
+                                .size(crate::app::typography::SECONDARY)
                                 .color(WARN),
                         );
                         ui.horizontal_wrapped(|ui| {
@@ -1026,7 +1026,7 @@ fn draw_boss_history_card(
             ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new(tr("Boss history"))
-                    .size(13.0)
+                    .size(crate::app::typography::BODY)
                     .strong()
                     .color(TEXT),
             );
@@ -1037,7 +1037,7 @@ fn draw_boss_history_card(
                 );
             });
             if let Some(error) = view.storage_warning.as_deref() {
-                ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
             }
             if let Ok(status) = view.write_status.lock() {
                 if let Some(error) = status.warning.as_deref() {
@@ -1047,7 +1047,7 @@ fn draw_boss_history_card(
                             tr("Boss loot could not be saved; retrying"),
                             error,
                         ))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(WARN),
                     );
                 }
@@ -1063,13 +1063,13 @@ fn draw_boss_history_card(
             if view.log.is_empty() {
                 ui.label(
                     RichText::new(tr("No boss victories recorded yet."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             } else if totals.is_empty() {
                 ui.label(
                     RichText::new(tr("No loot was recorded in these victories."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             } else {
@@ -1115,7 +1115,7 @@ fn draw_boss_history_card(
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new(tr("Filter history"))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .color(MUTED),
                         );
                         let selected_name = boss_names
@@ -1174,7 +1174,7 @@ fn draw_boss_history_card(
                                 "{} {} / {}",
                                 tr("Page"), *page + 1, page_count,
                             ))
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .color(DIM),
                         );
                     });
@@ -1185,7 +1185,7 @@ fn draw_boss_history_card(
                 if filtered.is_empty() {
                     ui.label(
                         RichText::new(tr("No victories match this boss."))
-                            .size(10.0)
+                            .size(crate::app::typography::CAPTION)
                             .color(DIM),
                     );
                 }
@@ -1207,18 +1207,18 @@ fn draw_boss_history_card(
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             RichText::new(compact_text(&result.boss, name_limit))
-                                .size(11.0)
+                                .size(crate::app::typography::SECONDARY)
                                 .strong()
                                 .color(TEXT),
                         ).on_hover_text(&result.boss);
                         ui.label(
                             RichText::new(loot_age(now, result.at))
-                                .size(10.0)
+                                .size(crate::app::typography::CAPTION)
                                 .color(DIM),
                         );
                     });
                     ui.add(
-                        egui::Label::new(RichText::new(drops).size(10.0).color(MUTED))
+                        egui::Label::new(RichText::new(drops).size(crate::app::typography::CAPTION).color(MUTED))
                             .wrap(),
                     );
                     ui.add_space(6.0);
@@ -1228,7 +1228,7 @@ fn draw_boss_history_card(
             if view.log.len() >= 500 {
                 ui.label(
                     RichText::new(tr("Only the latest 500 victories are retained per account."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(DIM),
                 );
             }
@@ -1306,14 +1306,14 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
             ui.set_min_width(ui.available_width());
             ui.label(
                 RichText::new(tr("Boss Farm"))
-                    .size(15.0)
+                    .size(crate::app::typography::SECTION_TITLE)
                     .strong()
                     .color(TEXT),
             );
             if !live {
                 ui.label(
                     RichText::new(tr("Game disconnected. Boss controls will become available after reconnection."))
-                        .size(10.0)
+                        .size(crate::app::typography::CAPTION)
                         .color(WARN),
                 );
             }
@@ -1381,7 +1381,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("Waiting for the server's playable boss catalog."))
-                                .size(10.0).color(MUTED),
+                                .size(crate::app::typography::CAPTION).color(MUTED),
                         );
                     });
             } else if view.catalog.is_empty() {
@@ -1393,7 +1393,7 @@ pub(super) fn draw_boss_panel(app: &mut ControllerApp, ui: &mut egui::Ui) {
                     .show(ui, |ui| {
                         ui.label(
                             RichText::new(tr("No playable boss arenas are currently advertised by the server."))
-                                .size(10.0).color(MUTED),
+                                .size(crate::app::typography::CAPTION).color(MUTED),
                         );
                     });
             } else {

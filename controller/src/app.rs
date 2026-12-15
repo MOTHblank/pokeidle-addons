@@ -43,6 +43,7 @@ mod diagnostics_panel;
 mod accounts_panel;
 mod status_widgets;
 mod ui_icons;
+mod typography;
 mod account_state;
 mod account_runtime;
 mod connection_events;
@@ -78,7 +79,7 @@ use crate::monitor::{
 };
 use crate::update::{self, SharedUpdateStatus};
 use serde_json::json;
-use eframe::egui::{self, Align, Color32, FontId, Layout, Margin, RichText, Stroke, TextStyle};
+use eframe::egui::{self, Align, Color32, FontId, Layout, Margin, RichText, Stroke};
 use std::collections::VecDeque;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -1213,6 +1214,7 @@ impl ControllerApp {
             logging::warn(&format!("application options load failed: {error}"));
             AppPreferences::default()
         });
+        typography::install_fonts(&cc.egui_ctx);
         apply_visual_preferences(&cc.egui_ctx, preferences);
         PT_BR.store(preferences.language_pt_br, Ordering::Relaxed);
 
@@ -1663,14 +1665,14 @@ impl eframe::App for ControllerApp {
                             PanelTab::Diagnostics => "Diagnostics",
                             PanelTab::Options => "Options",
                         }))
-                            .font(FontId::proportional(23.0))
+                            .font(FontId::proportional(crate::app::typography::DISPLAY))
                             .strong()
                             .color(TEXT),
                     );
                     if !compact {
                         ui.add_space(12.0);
                         ui.label(RichText::new(tr("PokéIdle controller"))
-                            .size(12.0).color(MUTED));
+                            .size(crate::app::typography::CONTROL).color(MUTED));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             draw_header_actions(self, ui);
                         });
@@ -1697,7 +1699,7 @@ impl eframe::App for ControllerApp {
                     let localized = localize_status(self.status.clone());
                     ui.add(egui::Label::new(
                         RichText::new(&localized)
-                            .size(12.0)
+                            .size(crate::app::typography::CONTROL)
                             .color(if self.status_error { TEXT } else { MUTED }),
                     ).truncate()).on_hover_text(localized);
                 });
@@ -1835,14 +1837,7 @@ fn configure_style(ctx: &egui::Context) {
         style.spacing.button_padding = egui::vec2(12.0, 7.0);
         style.spacing.interact_size.y = 30.0;
 
-        style.text_styles = [
-            (TextStyle::Heading, FontId::proportional(22.0)),
-            (TextStyle::Body, FontId::proportional(13.0)),
-            (TextStyle::Button, FontId::proportional(12.0)),
-            (TextStyle::Small, FontId::proportional(11.0)),
-            (TextStyle::Monospace, FontId::monospace(11.0)),
-        ]
-        .into();
+        style.text_styles = typography::text_styles();
 
         style.visuals.window_fill = PANEL;
         style.visuals.panel_fill = BG;

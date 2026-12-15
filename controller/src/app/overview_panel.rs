@@ -121,11 +121,11 @@ pub(super) fn draw_overview_totals(ui: &mut egui::Ui, totals: &OverviewTotals) {
                                 ui.horizontal(|ui| {
                                     ui_icons::show(ui,*symbol,15.0,*color);
                                     ui.add(egui::Label::new(
-                                        RichText::new(tr(label)).size(10.0).color(MUTED)
+                                        RichText::new(tr(label)).size(crate::app::typography::CAPTION).color(MUTED)
                                     ).truncate());
                                 });
                                 ui.add(egui::Label::new(
-                                    RichText::new(value).size(17.0).strong().color(TEXT)
+                                    RichText::new(value).size(crate::app::typography::METRIC).strong().color(TEXT)
                                 ).truncate());
                             });
                     });
@@ -135,7 +135,7 @@ pub(super) fn draw_overview_totals(ui: &mut egui::Ui, totals: &OverviewTotals) {
     }
     ui.label(RichText::new(tr(
         "Verified online balances only; unavailable accounts are not counted."
-    )).size(9.0).color(DIM))
+    )).size(crate::app::typography::MICRO).color(DIM))
         .on_hover_text(tr("Rates are measured, never projected; unavailable data stays blank."));
 }
 
@@ -166,7 +166,7 @@ pub(super) fn draw_native_missing_panel(
 ) {
     egui::Frame::new().fill(PANEL_ALT).corner_radius(8.0)
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
-            ui.label(RichText::new(purpose).size(13.0).strong().color(TEXT));
+            ui.label(RichText::new(purpose).size(crate::app::typography::BODY).strong().color(TEXT));
             if let Some(index)=selected {
                 let profile=app.runtimes[index].game.profile;
                 let running=app.runtimes[index].game.is_running();
@@ -174,7 +174,7 @@ pub(super) fn draw_native_missing_panel(
                 ui.label(RichText::new(format!("{} · {}",name,
                     if running { tr("Waiting for sign-in") }
                     else { tr("Account is stopped") }))
-                    .size(11.0).color(if running { WARN } else { DIM }));
+                    .size(crate::app::typography::SECONDARY).color(if running { WARN } else { DIM }));
                 ui.horizontal_wrapped(|ui|{
                     if ui.add_enabled(!running,egui::Button::new(tr("Start account")))
                         .clicked() {
@@ -186,7 +186,7 @@ pub(super) fn draw_native_missing_panel(
                 });
             } else {
                 ui.label(RichText::new(tr("Choose an account to get started"))
-                    .size(11.0).color(DIM));
+                    .size(crate::app::typography::SECONDARY).color(DIM));
                 ui.horizontal_wrapped(|ui|{
                     if ui.small_button(tr("Launch enabled accounts")).clicked() {
                         app.launch_enabled();
@@ -310,7 +310,7 @@ pub(super) fn draw_overview_card(
             ui.horizontal(|ui| {
                 ui.add(egui::Label::new(
                     RichText::new(compact_text(&account_name, 21))
-                        .size(14.0).strong().color(TEXT),
+                        .size(crate::app::typography::CARD_TITLE).strong().color(TEXT),
                 ).truncate()).on_hover_text(account_name.as_str());
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let expanded = app.workspace.selected_details == Some(index);
@@ -327,15 +327,15 @@ pub(super) fn draw_overview_card(
                 ui.label(RichText::new(if app.runtimes[index].game.native.is_some() {
                     tr("PokéIdle")
                 } else if running { "Firefox" } else { tr("Offline") })
-                    .size(10.0).color(DIM));
+                    .size(crate::app::typography::CAPTION).color(DIM));
                 if fresh {
                     if let Some(view) = native_view {
                         if view.bonuses.vip_active {
-                            ui.label(RichText::new("VIP").size(10.0).strong().color(WARN));
+                            ui.label(RichText::new("VIP").size(crate::app::typography::CAPTION).strong().color(WARN));
                         }
                         if view.bonuses.guild_boost_active {
                             let guild_boost = if pt_br() { "Guilda +10%" } else { "Guild +10%" };
-                            ui.label(RichText::new(guild_boost).size(10.0).color(GOOD));
+                            ui.label(RichText::new(guild_boost).size(crate::app::typography::CAPTION).color(GOOD));
                         }
                         for (label, percent, known) in [
                             ("Twitch", view.bonuses.twitch_pct, view.bonuses.twitch_known),
@@ -345,7 +345,7 @@ pub(super) fn draw_overview_card(
                         ] {
                             if known && percent > 0.0 {
                                 ui.label(RichText::new(format!("{label} +{percent:.0}%"))
-                                    .size(10.0).color(GOOD));
+                                    .size(crate::app::typography::CAPTION).color(GOOD));
                             }
                         }
                     }
@@ -357,7 +357,7 @@ pub(super) fn draw_overview_card(
             // transport outage. Never portray it as fresh live activity.
             if !fresh && native_view.is_some() && health.last_successful_probe_at.is_some() {
                 ui.label(RichText::new(tr("Last confirmed data; reconnecting"))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
             draw_overview_matchup(app, ui, index, health, fresh, native_view, boss_view);
             ui.add_space(6.0);
@@ -388,7 +388,7 @@ pub(super) fn draw_overview_card(
                 };
                 ui_icons::label(ui,Icon::Crosshair,12.0,MUTED,
                     RichText::new(format!("{}: {}", activity_label,
-                    compact_text(activity_name, 36))).size(10.0).color(MUTED))
+                    compact_text(activity_name, 36))).size(crate::app::typography::CAPTION).color(MUTED))
                     .on_hover_text(activity_name);
                 // Native fields are Option-valued; an unreceived balance
                 // must not masquerade as a legitimate zero.
@@ -407,10 +407,10 @@ pub(super) fn draw_overview_card(
                 } else { "" };
                 ui_icons::label(ui,Icon::Diamond,12.0,WARN,RichText::new(format!("{}: {}{}",
                     tr("Gold"), gold.map(format_number).unwrap_or_else(|| "—".into()), suffix))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
                 ui_icons::label(ui,Icon::DiamondOutline,12.0,ACCENT,RichText::new(format!("{}: {}{}",
                     tr("Gems"), gems.map(format_number).unwrap_or_else(|| "—".into()), suffix))
-                    .size(10.0).color(ACCENT));
+                    .size(crate::app::typography::CAPTION).color(ACCENT));
             });
 
             ui.add_space(9.0);
@@ -449,7 +449,7 @@ pub(super) fn draw_overview_card(
                 };
                 if ui.add_sized([147.0, 29.0],
                     egui::Button::new(RichText::new(text)
-                        .size(11.0).strong().color(Color32::WHITE))
+                        .size(crate::app::typography::SECONDARY).strong().color(Color32::WHITE))
                         .fill(fill).stroke(Stroke::new(1.5, border))
                         .corner_radius(7.0))
                     .on_hover_text(hint).clicked() {
@@ -469,7 +469,7 @@ pub(super) fn draw_overview_card(
                         // from whether matchmaking automation is enabled.
                         if let Some(rank) = pvp_rank_text(status) {
                             ui.label(RichText::new(format!("PvP · {rank}"))
-                                .size(10.0).color(ACCENT));
+                                .size(crate::app::typography::CAPTION).color(ACCENT));
                         }
                         // Use the worker's effective state for operational details;
                         // the button above uses the saved preference for immediate toggles.
@@ -500,7 +500,7 @@ pub(super) fn draw_overview_card(
                             };
                             if let Some(info) = info {
                                 let response = ui.label(RichText::new(info)
-                                    .size(10.0).color(if status.paused || status.cancelling { WARN } else { MUTED }));
+                                    .size(crate::app::typography::CAPTION).color(if status.paused || status.cancelling { WARN } else { MUTED }));
                                 if let Some(warning) = status.warning.as_ref() {
                                     response.on_hover_text(warning);
                                 }
@@ -521,14 +521,14 @@ pub(super) fn draw_overview_card(
                 ui.add_space(5.0);
                 ui.label(
                     RichText::new(tr("Idle warning: no EXP or Pokéballs used in 5 minutes"))
-                        .size(10.0).color(WARN),
+                        .size(crate::app::typography::CAPTION).color(WARN),
                 );
             }
             if running && health.game_ready && health.logged_in
                 && health.activity == "Hunting" && !health.bridge_connected {
                 ui.label(
                     RichText::new(tr("Game progress unavailable"))
-                        .size(9.0).color(DIM),
+                        .size(crate::app::typography::MICRO).color(DIM),
                 );
             }
             if repair_available {
@@ -558,7 +558,7 @@ pub(super) fn draw_overview_card(
                 if ui.add(
                     egui::Button::new(
                         RichText::new(action.to_uppercase())
-                            .size(12.0)
+                            .size(crate::app::typography::CONTROL)
                             .strong()
                             .color(TEXT),
                     )
@@ -575,7 +575,7 @@ pub(super) fn draw_overview_card(
                 if ui.add(
                     egui::Button::new(
                         RichText::new(tr("Open in Firefox").to_uppercase())
-                            .size(10.0).strong().color(TEXT),
+                            .size(crate::app::typography::CAPTION).strong().color(TEXT),
                     )
                     .fill(PANEL_ALT)
                     .stroke(Stroke::new(1.0, BORDER))
@@ -589,7 +589,7 @@ pub(super) fn draw_overview_card(
                     if let Some(game) = sample.native.as_ref() {
                         let online = game.phase == "Online";
                         ui.add(egui::Label::new(
-                            RichText::new(format!("PokéIdle: {}", tr(&game.phase))).size(10.0)
+                            RichText::new(format!("PokéIdle: {}", tr(&game.phase))).size(crate::app::typography::CAPTION)
                                 .color(if online { GOOD } else { WARN })
                         ).truncate()).on_hover_text(format!(
                             "PokéIdle: {} · {} updates · {} battles · {} captures",
@@ -606,7 +606,7 @@ pub(super) fn draw_overview_card(
                             tr("Firefox login")
                         };
                         ui.add(egui::Label::new(
-                            RichText::new(stage).size(10.0).color(WARN)
+                            RichText::new(stage).size(crate::app::typography::CAPTION).color(WARN)
                         ).truncate()).on_hover_text(tr(if app.runtimes[index].game.browser_only {
                             "Firefox remains open until you stop this account."
                         } else {
@@ -620,7 +620,7 @@ pub(super) fn draw_overview_card(
                     ui.add_space(5.0);
                     ui.add(egui::Label::new(
                         RichText::new(format!("{}: {}", tr("Connection error"), compact_text(&tr_dynamic(localize_status(error.to_owned())), 60)))
-                            .size(10.0).color(BAD)
+                            .size(crate::app::typography::CAPTION).color(BAD)
                     ).truncate()).on_hover_text(error);
                 }
             }
@@ -630,9 +630,9 @@ pub(super) fn draw_overview_card(
 fn overview_stat_tile(ui: &mut egui::Ui, label: &str, value: &str, color: Color32) {
     egui::Frame::new().fill(PANEL_ALT).corner_radius(7.0)
         .inner_margin(Margin::symmetric(9, 6)).show(ui, |ui| {
-            ui.label(RichText::new(tr(label)).size(9.0).color(DIM));
+            ui.label(RichText::new(tr(label)).size(crate::app::typography::MICRO).color(DIM));
             ui.add(egui::Label::new(
-                RichText::new(value).size(14.0).strong().color(color)
+                RichText::new(value).size(crate::app::typography::CARD_TITLE).strong().color(color)
             ).truncate()).on_hover_text(value);
         });
 }
@@ -692,10 +692,10 @@ fn overview_resource_tile(app: &mut ControllerApp, ui: &mut egui::Ui,
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new(tr(label)).size(9.0).color(DIM));
+                    ui.label(RichText::new(tr(label)).size(crate::app::typography::MICRO).color(DIM));
                     ui.label(RichText::new(count.map(format_number)
                         .unwrap_or_else(|| "—".into()))
-                        .size(12.0).strong().color(TEXT));
+                        .size(crate::app::typography::CONTROL).strong().color(TEXT));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !app.visuals.show(ui, kind, selected, None, 23.0) {
@@ -908,7 +908,7 @@ fn draw_overview_team_menu(
     }
     let queued=app.workspace.party_move_queued[index];
     // Reserve a few spaces for the painted disclosure chevron.
-    let trigger=ui.button(RichText::new(format!("{}     ",tr("Your Pokémon"))).size(10.0).color(DIM));
+    let trigger=ui.button(RichText::new(format!("{}     ",tr("Your Pokémon"))).size(crate::app::typography::CAPTION).color(DIM));
     ui_icons::paint(ui,egui::Rect::from_center_size(
         egui::pos2(trigger.rect.right()-8.0,trigger.rect.center().y),egui::vec2(9.0,9.0)),
         Icon::Chevron,DIM);
@@ -947,8 +947,8 @@ fn draw_overview_team_menu(
             let waiting=view.party_move_pending.is_some() || queued.is_some();
             let can_reorder=fresh && pending_id.is_none() && !waiting
                 && cooldown.is_zero() && team.len()>1;
-            ui.label(RichText::new(tr("Party order")).strong().size(12.0));
-            ui.label(RichText::new(tr("Drag to swap, or use the arrows.")).size(10.0).color(DIM));
+            ui.label(RichText::new(tr("Party order")).strong().size(crate::app::typography::CONTROL));
+            ui.label(RichText::new(tr("Drag to swap, or use the arrows.")).size(crate::app::typography::CAPTION).color(DIM));
             // Fixed status line keeps the drop targets from shifting whenever
             // the cooldown changes. Confirmed and preview orders are distinct.
             let (status,color)=if !fresh {(tr("No live connection").to_owned(),WARN)}
@@ -958,10 +958,10 @@ fn draw_overview_team_menu(
                 else if !cooldown.is_zero() {(tr("Party reorder cooldown").to_owned(),DIM)}
                 else {(tr("Ready to reorder").to_owned(),DIM)};
             ui.horizontal(|ui| {
-                ui.label(RichText::new(status).size(10.0).color(color));
+                ui.label(RichText::new(status).size(crate::app::typography::CAPTION).color(color));
                 if !cooldown.is_zero() {
                     ui.label(RichText::new(format!("{}s",cooldown.as_secs_f64().ceil() as u64))
-                        .size(10.0).color(WARN))
+                        .size(crate::app::typography::CAPTION).color(WARN))
                         .on_hover_text(tr("Party reorder cooldown"));
                 }
             });
@@ -991,7 +991,7 @@ fn draw_overview_team_menu(
                         ui.painter().text(
                             egui::pos2(grip.rect.left()+10.0,grip.rect.center().y),
                             egui::Align2::CENTER_CENTER,format!("{}",position+1),
-                            FontId::proportional(12.0),grip_color);
+                            FontId::proportional(crate::app::typography::CONTROL),grip_color);
                         ui_icons::paint(ui,egui::Rect::from_center_size(
                             egui::pos2(grip.rect.right()-10.0,grip.rect.center().y),
                             egui::vec2(15.0,15.0)),Icon::Grip,grip_color);
@@ -1001,7 +1001,7 @@ fn draw_overview_team_menu(
                             }
                         }
                         let dragging=egui::DragAndDrop::payload::<PartyDrag>(ui.ctx()).is_some();
-                        let mut text=RichText::new(label).size(11.0);
+                        let mut text=RichText::new(label).size(crate::app::typography::SECONDARY);
                         if active {text=text.color(GOOD).strong();}
                         // Keep badges in a dedicated column so active and shiny
                         // can coexist without relying on a font or covering text.
@@ -1171,10 +1171,10 @@ fn draw_overview_matchup(
                 pokemon.and_then(|p| p.species_id), false);
             ui.vertical(|ui| {
                 ui.add(egui::Label::new(RichText::new(
-                    compact_text(pokemon_name, 16)).size(11.0)
+                    compact_text(pokemon_name, 16)).size(crate::app::typography::SECONDARY)
                     .strong().color(TEXT)).truncate()).on_hover_text(pokemon_name);
                 ui.label(RichText::new(format!("Lv. {pokemon_level}"))
-                    .size(9.0).color(DIM));
+                    .size(crate::app::typography::MICRO).color(DIM));
                 let mut grade_rich = RichText::new(grade_text)
                     .size(if grade_strong { 9.5 } else { 9.0 })
                     .color(grade_color);
@@ -1186,7 +1186,7 @@ fn draw_overview_matchup(
         // Outside bosses, keep the stable Hunt Atlas representative artwork.
         cols[1].with_layout(Layout::top_down(Align::Max), |ui| {
             ui.label(RichText::new(tr(if boss_key.is_some() { "Current fight" } else { "Current hunt" }))
-                .size(9.0).color(DIM));
+                .size(crate::app::typography::MICRO).color(DIM));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if boss_key.is_some() {
                     overview_combat_image(&mut app.visuals, ui,
@@ -1209,7 +1209,7 @@ fn draw_overview_matchup(
                             .unwrap_or("—")
                     };
                     ui.add(egui::Label::new(RichText::new(compact_text(name, 21))
-                        .size(11.0).strong().color(TEXT))
+                        .size(crate::app::typography::SECONDARY).strong().color(TEXT))
                         .truncate()).on_hover_text(name);
                     let level = if boss_key.is_some() {
                         boss_level.map(|level| format!("Lv. {level}"))
@@ -1219,7 +1219,7 @@ fn draw_overview_matchup(
                             .map(|h| format!("Lv. {}", h.level))
                             .unwrap_or_else(|| "—".into())
                     };
-                    ui.label(RichText::new(level).size(9.0).color(DIM));
+                    ui.label(RichText::new(level).size(crate::app::typography::MICRO).color(DIM));
                 });
             });
         });
@@ -1244,11 +1244,11 @@ fn draw_overview_matchup(
     };
     ui.horizontal_wrapped(|ui| {
         ui_icons::label(ui,Icon::Dot,12.0,color,RichText::new(state_label)
-            .size(11.0).strong().color(color));
+            .size(crate::app::typography::SECONDARY).strong().color(color));
         if let Some(age)=view.filter(|_|fresh)
             .and_then(|v|v.measurements.combat_event_age_secs) {
             ui.label(RichText::new(format!("{}: {age}s",
-                tr("Last combat activity"))).size(9.0).color(DIM));
+                tr("Last combat activity"))).size(crate::app::typography::MICRO).color(DIM));
         }
     });
     ui.add_space(5.0);
@@ -1358,7 +1358,7 @@ fn rare_session_drop_count(drops: &std::collections::BTreeMap<String, u64>,
 fn draw_overview_session(ui: &mut egui::Ui, view: Option<&HuntView>) {
     let Some(view) = view else {
         ui.label(RichText::new(tr("Start an account to see session details"))
-            .size(11.0).color(MUTED));
+            .size(crate::app::typography::SECONDARY).color(MUTED));
         return;
     };
     let session = &view.session;
@@ -1372,7 +1372,7 @@ fn draw_overview_session(ui: &mut egui::Ui, view: Option<&HuntView>) {
         overview_stat_tile(&mut cols[2], "Captures", &format_number(session.captures), TEXT);
     });
     ui.add_space(6.0);
-    ui.label(RichText::new(tr("Rare drops")).size(9.0).strong().color(DIM));
+    ui.label(RichText::new(tr("Rare drops")).size(crate::app::typography::MICRO).strong().color(DIM));
     let drops: [(&str, &[&str]); 4] = [
         ("Boss Token", &["boss token"]),
         ("Key", &["chave", "key"]),
@@ -1417,7 +1417,7 @@ mod dashboard_overview_tests {
 /// local disk file and updated by the native game worker. Never reconstruct
 /// historical XP by adding Pokémon and trainer rewards together.
 pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, index: usize) {
-    ui.label(RichText::new(tr("Battle history")).size(14.0)
+    ui.label(RichText::new(tr("Battle history")).size(crate::app::typography::CARD_TITLE)
         .strong().color(TEXT));
     let runtime = &mut app.runtimes[index];
     let profile=runtime.game.profile;
@@ -1433,13 +1433,13 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
     };
     if !history.owner.is_empty() {
         ui.label(RichText::new(format!("{}: {}",tr("Account"),history.owner))
-            .size(11.0).color(MUTED));
+            .size(crate::app::typography::SECONDARY).color(MUTED));
     }
     let totals=history.totals();
     ui.add_space(8.0);
     ui.label(RichText::new(tr(
         "Up to 90 days of battle history, saved locally for each account."
-    )).size(10.0).color(DIM));
+    )).size(crate::app::typography::CAPTION).color(DIM));
     if let Some(error)=history.load_error.as_deref(){
         ui.colored_label(WARN,tr_dynamic(format!("History load: {error}")));
     }
@@ -1449,7 +1449,7 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
     ui.add_space(9.0);
     egui::Frame::new().fill(PANEL).corner_radius(10.0)
         .inner_margin(egui::Margin::same(12)).show(ui,|ui|{
-        ui.label(RichText::new(tr("Lifetime totals")).size(13.0).strong().color(TEXT));
+        ui.label(RichText::new(tr("Lifetime totals")).size(crate::app::typography::BODY).strong().color(TEXT));
         ui.columns(3,|cols|{
             detail_stat_line(&mut cols[0],tr("kills"),&format_number(totals.kills));
             detail_stat_line(&mut cols[0],tr("captures"),&format_number(totals.captures));
@@ -1485,11 +1485,11 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
             egui::Frame::new().fill(PANEL_ALT).corner_radius(8.0)
                 .inner_margin(egui::Margin::same(10)).show(ui,|ui|{
                     ui.label(RichText::new(tr("Recent active days · kills / captures"))
-                        .size(12.0).strong().color(TEXT));
+                        .size(crate::app::typography::CONTROL).strong().color(TEXT));
                     for (day,kills,captures) in active.into_iter().rev().take(7) {
                         ui.horizontal(|ui|{
                             ui.add_sized([83.0,16.0],egui::Label::new(
-                                RichText::new(history_day_label(*day)).size(10.0).color(DIM)));
+                                RichText::new(history_day_label(*day)).size(crate::app::typography::CAPTION).color(DIM)));
                             ui.add(egui::ProgressBar::new(*kills as f32/max_kills as f32)
                                 .desired_width(ui.available_width().clamp(100.0,350.0))
                                 .text(format!("{kills} / {captures}")));
@@ -1504,9 +1504,9 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
     let total_entries=entries.len();
     let displayed_entries=total_entries.min(app.workspace.history_rows_limit);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(tr("Hunt activity")).size(13.0).strong().color(TEXT));
+        ui.label(RichText::new(tr("Hunt activity")).size(crate::app::typography::BODY).strong().color(TEXT));
         ui.label(RichText::new(format!("{} / {} {}", displayed_entries,
-            total_entries, tr("recorded hunt-days"))).size(10.0).color(DIM));
+            total_entries, tr("recorded hunt-days"))).size(crate::app::typography::CAPTION).color(DIM));
     });
     egui::Frame::new().fill(PANEL).corner_radius(8.0)
         .inner_margin(egui::Margin::same(8)).show(ui,|ui|{
@@ -1521,12 +1521,12 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
                                 for heading in ["Date","Hunt","Kills","Caught",
                                     "Trainer XP","Pokémon XP","Gold","Drops"] {
                                     ui.label(RichText::new(tr(heading))
-                                        .size(10.0).strong().color(MUTED));
+                                        .size(crate::app::typography::CAPTION).strong().color(MUTED));
                                 }
                                 ui.end_row();
                                 for day in entries.into_iter().take(displayed_entries) {
-                                    ui.label(RichText::new(history_day_label(day.day)).size(10.0));
-                                    ui.label(RichText::new(compact_text(&day.hunt,25)).size(10.0))
+                                    ui.label(RichText::new(history_day_label(day.day)).size(crate::app::typography::CAPTION));
+                                    ui.label(RichText::new(compact_text(&day.hunt,25)).size(crate::app::typography::CAPTION))
                                         .on_hover_text(&day.hunt);
                                     ui.label(format_number(day.kills));
                                     ui.label(format_number(day.captures));
@@ -1561,7 +1561,7 @@ pub(super) fn draw_history_panel(app: &mut ControllerApp, ui: &mut egui::Ui, ind
     ui.add_space(7.0);
     ui.label(RichText::new(tr(
         "History begins when this version first records a battle. Previous in-memory sessions cannot be recovered retroactively."
-    )).size(10.0).color(DIM));
+    )).size(crate::app::typography::CAPTION).color(DIM));
 }
 fn history_day_label(day:u64)->String {
     // Civil-from-days (Gregorian UTC), no OS locale or timezone guesses.
@@ -1662,7 +1662,7 @@ pub(super) fn workspace_tab_button(
     ui: &mut egui::Ui, label: &str, selected: bool, hint: &str,
 ) -> egui::Response {
     ui.add(
-        egui::Button::new(RichText::new(tr(label)).size(12.0)
+        egui::Button::new(RichText::new(tr(label)).size(crate::app::typography::CONTROL)
             .strong().color(if selected { TEXT } else { MUTED }))
             .fill(if selected { ACCENT.linear_multiply(0.20) } else { PANEL })
             .stroke(Stroke::new(1.0, if selected { ACCENT } else { BORDER }))
