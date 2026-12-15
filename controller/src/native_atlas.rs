@@ -10,6 +10,8 @@ use crate::native_hunts::HuntSpecies;
 #[path = "native_atlas_combat.rs"]
 mod combat;
 use serde_json::Value;
+// Shared with the pacing trace so a catalog refresh cannot leave a stale include.
+pub(crate) const UPSTREAM_MOVESETS:&str=include_str!("../assets/visual/upstream-movesets-v1542.tsv");
 use std::{collections::{BTreeMap,BTreeSet}, io::Read, sync::OnceLock, time::Duration};
 
 #[derive(Clone, Debug)]
@@ -614,7 +616,7 @@ pub fn pokemon_grade(mon: &PokemonInfo, reference: Option<&Reference>) -> Option
 /// keep their merged live moves. Every spreadsheet move unlocks at level 1.
 fn apply_upstream_movesets(reference:&mut Reference) {
     let mut by_id:BTreeMap<u64,Vec<ReferenceMove>>=BTreeMap::new();
-    for line in include_str!("../assets/visual/upstream-movesets-v1542.tsv").lines() {
+    for line in UPSTREAM_MOVESETS.lines() {
         if line.starts_with('#')||line.is_empty(){continue}
         let fields=line.split('\t').collect::<Vec<_>>();
         if fields.len()!=5 {continue}
@@ -1357,7 +1359,7 @@ mod tests {
     }
     #[test]
     fn upstream_v1542_movesets_cover_new_stages_and_megas() {
-        let sheet=include_str!("../assets/visual/upstream-movesets-v1542.tsv");
+        let sheet=UPSTREAM_MOVESETS;
         let rows=sheet.lines().filter(|row|!row.starts_with('#')&&!row.is_empty())
             .collect::<Vec<_>>();
         assert_eq!(rows.len(),13_264,"upstream v1.542.6 moves changed");

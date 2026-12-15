@@ -85,6 +85,12 @@ pub struct PartyMove {
     pub sent:Instant,
 }
 impl PartyMove {
+    /// Only the UI uses this optimistic projection; never mutate roster slots.
+    pub(crate) fn display_slot(&self,member:&PokemonInfo)->u64 {
+        if member.id==self.pokemon_id {self.slot}
+        else if member.id==self.target_id {self.from_slot}
+        else {member.slot.unwrap_or(u64::MAX)}
+    }
     pub(crate) fn matches_roster(&self,roster:&[PokemonInfo])->bool {
         self.pokemon_id!=self.target_id && self.from_slot!=self.slot &&
         roster.iter().any(|p|p.id==self.pokemon_id && p.slot==Some(self.from_slot)) &&
@@ -216,6 +222,7 @@ pub struct HuntView {
     pub party_move_pending: Option<PartyMove>,
     pub party_move_until: Option<Instant>,
     pub party_move_error: Option<String>,
+    pub party_move_confirmed: bool,
     /// True only after a complete server-provided pokemons roster, not
     /// inferred from partial pkMud updates or a previously online session.
     pub roster_ready: bool,
@@ -519,12 +526,14 @@ impl HuntIntel {
             return Err("Party changed; drag again using the current order".into());
         }
         self.view.party_move_pending=Some(move_);
+        self.view.party_move_confirmed=false;
         self.view.party_move_until=Some(move_.sent+PARTY_MOVE_COOLDOWN);
         self.view.party_move_error=None;
         Ok(())
     }
     pub(crate) fn party_move_failed(&mut self,message:&str) {
         self.view.party_move_pending=None;
+        self.view.party_move_confirmed=false;
         self.view.party_move_error=Some(message.into());
     }
     fn expire_party_move(&mut self,now:Instant) {
@@ -561,6 +570,7 @@ impl HuntIntel {
             if self.pokemon.get(&p.pokemon_id).and_then(|p|p.slot)==Some(p.slot) &&
                 self.pokemon.get(&p.target_id).and_then(|p|p.slot)==Some(p.from_slot) {
                 self.view.party_move_pending=None;
+                self.view.party_move_confirmed=true;
                 self.view.party_move_error=None;
             }
         }
@@ -672,6 +682,7 @@ impl HuntIntel {
         // reconnect; never reuse cached settings from a previous socket.
         self.view.automation=None;
         self.view.party_move_pending=None;
+        self.view.party_move_confirmed=false;
         self.view.party_move_error=None;
         // Keep the local cooldown across reconnects; no request is replayed.
         self.view.seasonal_type=None;
@@ -1496,6 +1507,7 @@ impl HuntIntel {
                 // A welcome replaces the account snapshot. Never carry timed
                 // modifiers from a previous login when an older shard omits them.
                 self.view.party_move_pending=None;
+                self.view.party_move_confirmed=false;
                 self.view.party_move_error=None;
                 self.bonus_xp=None;
                 self.view.bonuses.delayed_xp_target=None;
@@ -2071,12 +2083,16 @@ mod tests {
             "pokemons":[{"id":42,"slot":0},{"id":7,"slot":2},{"id":99,"slot":null}]}}),now);
         let move_=PartyMove{pokemon_id:42,from_slot:0,target_id:7,slot:2,sent:now};
         assert!(move_.matches_roster(&intel.snapshot().pokemon_roster));
+        assert_eq!(move_.display_slot(&intel.pokemon[&42]),2);
+        assert_eq!(move_.display_slot(&intel.pokemon[&7]),0);
+        assert_eq!(intel.pokemon[&42].slot,Some(0));
         assert!(intel.request_party_move(move_).is_ok());
         assert!(intel.request_party_move(move_).is_err());
         intel.ingest_value(&serde_json::json!({"t":"estado","estado":{"pkMud":[{"id":42,"slot":2}]}}),now);
         assert!(intel.view.party_move_pending.is_some());
         intel.ingest_value(&serde_json::json!({"t":"estado","estado":{"pkMud":[{"id":7,"slot":0}]}}),now);
         assert!(intel.view.party_move_pending.is_none());
+        assert!(intel.view.party_move_confirmed);
         assert_eq!(intel.view.active_pokemon.as_ref().map(|p|p.id),Some(42));
         let reverse=PartyMove{pokemon_id:42,from_slot:2,target_id:7,slot:0,sent:now+Duration::from_secs(11)};
         assert!(intel.request_party_move(reverse).is_ok());
@@ -2087,6 +2103,25 @@ mod tests {
         assert!(intel.request_party_move(PartyMove{target_id:99,sent:now+Duration::from_secs(22),..reverse}).is_err());
         intel.on_disconnect();
         assert!(intel.view.party_move_pending.is_none());
+    }
+    #[test]
+    fn party_move_refusal_preserves_roster_and_adopts_server_wait() {
+        let mut intel=HuntIntel::new();
+        let now=Instant::now();
+        intel.ingest_value(&serde_json::json!({"t":"welcome","estado":{"pokemons":[
+            {"id":1,"slot":0},{"id":2,"slot":1}]}}),now);
+        let request=PartyMove{pokemon_id:1,from_slot:0,target_id:2,slot:1,sent:now};
+        assert!(intel.request_party_move(request).is_ok());
+        let refused_at=now+Duration::from_secs(1);
+        intel.ingest_value(&serde_json::json!({"t":"batalha","ev":[
+            {"k":"aviso","msg":"ev.ordemEquipeEspera","params":{"s":4}}]}),refused_at);
+        assert_eq!(intel.view.party_move_until,Some(now+Duration::from_secs(5)));
+        assert!(intel.view.party_move_pending.is_none());
+        assert!(!intel.view.party_move_confirmed);
+        assert!(intel.view.party_move_error.is_some());
+        assert_eq!(intel.pokemon[&1].slot,Some(0));
+        assert!(intel.request_party_move(PartyMove{sent:now+Duration::from_secs(4),..request}).is_err());
+        assert!(intel.request_party_move(PartyMove{sent:now+Duration::from_secs(5),..request}).is_ok());
     }
     #[test]
     fn representative_sprite_uses_server_species_then_hunt_name() {

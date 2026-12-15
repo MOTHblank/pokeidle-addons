@@ -622,7 +622,7 @@ fn moveset_for(species_id: u64) -> Vec<TraceMove> {
     static MOVESETS: OnceLock<BTreeMap<u64, Vec<TraceMove>>> = OnceLock::new();
     MOVESETS.get_or_init(|| {
         let mut by_species = BTreeMap::<u64, Vec<TraceMove>>::new();
-        for line in include_str!("../assets/visual/upstream-movesets-v1408.tsv").lines() {
+        for line in crate::native_atlas::UPSTREAM_MOVESETS.lines() {
             if line.starts_with('#') || line.is_empty() { continue; }
             let fields = line.split('\t').collect::<Vec<_>>();
             if fields.len() != 5 { continue; }
@@ -642,7 +642,7 @@ fn moveset_for(species_id: u64) -> Vec<TraceMove> {
             });
         }
         by_species
-    }).get(&species_id).cloned().unwrap_or_default()
+    }).get(&crate::native_species::canonical_species_id(species_id)).cloned().unwrap_or_default()
 }
 
 fn slot_key(value: &Value) -> String {
