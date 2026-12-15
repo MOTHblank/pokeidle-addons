@@ -223,20 +223,15 @@ impl Gameplay {
             _=>None
         }
     }
-    // Unrestricted balls retain the existing receipt-independent throughput.
-    // For a protected reserve, count sends not yet reflected in inventory.
-    // Never guess that a protected ball is available before the first snapshot.
+    // Read only the latest server inventory when choosing a ball. Never gate
+    // throwing on a receipt, pending attempt, or replenishment acknowledgement.
+    // Before the first inventory snapshot, try the player's first preference.
     fn selected_ball(&self)->Option<u64> {
         self.priorities.iter().find_map(|priority| {
             let id=Self::known_ball_id(priority)?;
             let reserve=self.reserves.get(priority).copied().unwrap_or(0);
-            if !self.ball_inventory_seen {return (reserve==0).then_some(id)}
-            let stock=self.balls.get(&id).copied().unwrap_or(0);
-            let reserved=if reserve>0 {
-                self.corpses.iter().flat_map(|c|c.pending.iter())
-                    .filter(|p|p.unreflected && p.ball_id==id).count() as u64
-            }else{0};
-            (stock.saturating_sub(reserved)>reserve).then_some(id)
+            (!self.ball_inventory_seen ||
+                self.balls.get(&id).copied().unwrap_or(0)>reserve).then_some(id)
         })
     }
     fn refresh_readiness(&mut self) {
@@ -647,13 +642,10 @@ mod tests {
             "enabled":true,"ballPriority":["ultra","great"],"intervalMs":100,
             "reserve":{"ultra":3,"great":1}
         })));
-        // Protected balls require authoritative inventory.
+        // Before authoritative inventory, use first preference optimistically.
         g.ingest(r#"{"t":"welcome","estado":{"noCentro":false}}"#,now);
         g.ingest(r#"{"t":"batalha","ev":[{"k":"morte","quem":"selvagem","slot":9}]}"#,now);
-        assert!(g.next_capture(now).is_none());
-        g.ingest(r#"{"t":"estado","estado":{"balls":{"4":4,"2":5}}}"#,now);
         assert_eq!(g.next_capture(now).unwrap().wire()["ballId"],4);
-        assert_eq!(g.selected_ball(),Some(2));
         g.ingest(r#"{"t":"estado","estado":{"balls":{"4":3,"2":5}}}"#,
             now+Duration::from_millis(1));
         assert_eq!(g.next_capture(now+Duration::from_millis(100)).unwrap().wire()["ballId"],2);
