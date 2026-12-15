@@ -284,7 +284,7 @@ pub(super) fn simulate(
     let mut incoming_dps=0.0;
     let mut samples=Vec::new();
     for encounter in &hunt.species {
-        let foe=match r.species.get(&encounter.id) {
+        let foe=match r.species.get(&crate::native_hunts::canonical_species_id(encounter.id)) {
             Some(s) if s.base.len()>=6 => s, _=>continue
         };
         let w=encounter.weight.max(0.0);
