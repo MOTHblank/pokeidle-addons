@@ -1020,7 +1020,10 @@ impl HuntIntel {
             let mut kills = BTreeMap::new();
             for (k_str, entry) in raw_dex {
                 if let (Ok(key), Some(k)) = (k_str.parse::<u64>(), entry.get("k").and_then(Value::as_u64)) {
-                    if k > 0 { kills.insert(key, k); }
+                    let canonical = canonical_species_id(key);
+                    // Current spelling wins when a migration snapshot includes both.
+                    if key != canonical && raw_dex.contains_key(&canonical.to_string()) { continue; }
+                    if k > 0 { kills.insert(canonical, k); }
                 }
             }
             self.view.pokedex_kills = Arc::new(kills);
@@ -1033,14 +1036,16 @@ impl HuntIntel {
                 for (k_str, entry) in mud {
                     if let Ok(key) = k_str.parse::<u64>() {
                         let k = entry.get("k").and_then(Value::as_u64).unwrap_or(0);
-                        if k > 0 { kills.insert(key, k); } else { kills.remove(&key); }
+                        let canonical = canonical_species_id(key);
+                        if key != canonical && mud.contains_key(&canonical.to_string()) { continue; }
+                        if k > 0 { kills.insert(canonical, k); } else { kills.remove(&canonical); }
                     }
                 }
             }
             if let Some(fora) = state.get("dexFora").and_then(Value::as_array) {
                 for item in fora {
                     let key = item.as_u64().or_else(|| item.as_str().and_then(|s| s.parse::<u64>().ok()));
-                    if let Some(key) = key { kills.remove(&key); }
+                    if let Some(key) = key { kills.remove(&canonical_species_id(key)); }
                 }
             }
         }
@@ -2007,6 +2012,7 @@ mod tests {
         assert_eq!(view.hunts[0].species[0].id, 252);
         assert_eq!(view.hunt_art_species, Some(252));
         assert_eq!(view.wild.as_ref().and_then(|w| w.species_id), Some(280));
+        assert!(view.pokemon_roster.iter().any(|p| p.id==13252 && p.species_id==Some(252)));
     }
 
     #[test]
@@ -2805,6 +2811,22 @@ mod tests {
         assert_eq!(intel.view.session.balls_used.get(&3),Some(&2));
         assert_eq!(intel.view.session.ball_captures,1);
     }
+    #[test]
+    fn hoenn_pokedex_snapshots_and_deltas_use_one_key() {
+        let now=Instant::now();
+        let mut intel=HuntIntel::new();
+        intel.ingest(r#"{"t":"welcome","estado":{"cheio":true,"pokedex":{
+            "252":{"k":25000},"13252":{"k":100},"14009":{"k":500}}}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),Some(&25_000));
+        assert_eq!(intel.view.pokedex_kills.get(&13252),None);
+        assert_eq!(intel.view.pokedex_kills.get(&14009),Some(&500));
+        intel.ingest(r#"{"t":"estado","estado":{"dexMud":{"13252":{"k":150000}}}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),Some(&150_000));
+        intel.ingest(r#"{"t":"estado","estado":{"dexFora":["13252"]}}"#,now);
+        assert_eq!(intel.view.pokedex_kills.get(&252),None);
+        assert_eq!(intel.view.pokedex_kills.get(&14009),Some(&500));
+    }
+
     #[test]
     fn pokedex_kills_track_full_snapshots_deltas_and_disconnect(){
         let now=Instant::now();
