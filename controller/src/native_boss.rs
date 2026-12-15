@@ -421,11 +421,18 @@ pub struct BossLoot {
 
 /// Cumulative observations since journal migration; old retained wins seed the totals.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct BossStatistics {
     pub victories: u64,
     pub defeats: u64,
     pub quantities: BTreeMap<u64, u64>,
     pub drop_encounters: BTreeMap<u64, u64>,
+    pub observed_entries:u64,
+    pub observed_tokens:BTreeMap<u64,u64>,
+    pub observed_wins:u64,
+    pub observed_losses:u64,
+    pub observed_exits:u64,
+    pub observed_drops:BTreeMap<u64,u64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -468,12 +475,30 @@ fn record_victory(statistics: &mut BTreeMap<String, BossStatistics>, item: &Boss
     }
 }
 
+fn track_entry(stats:&mut BossStatistics,item_id:u64,cost:u64){
+    stats.observed_entries=stats.observed_entries.saturating_add(1);
+    let tokens=stats.observed_tokens.entry(item_id).or_default();
+    *tokens=tokens.saturating_add(cost);
+}
+fn track_outcome(stats:&mut BossStatistics,kind:&str,drops:&[BossDrop]){
+    match kind {
+        "bossMorto"=>{stats.observed_wins=stats.observed_wins.saturating_add(1);
+            for drop in drops{let qty=stats.observed_drops.entry(drop.item_id).or_default();*qty=qty.saturating_add(drop.quantity);}}
+        "bossPerdeu"=>stats.observed_losses=stats.observed_losses.saturating_add(1),
+        "bossSaiu"=>stats.observed_exits=stats.observed_exits.saturating_add(1),
+        _=>{}
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct BossGalleryEntry {pub key:String,pub name:String,pub species_id:Option<u64>}
 #[derive(Clone, Debug, Default)]
 pub struct BossView {
     pub statistics: Arc<BTreeMap<String, BossStatistics>>,
     pub catalog_ready: bool,
     pub state_known: bool,
     pub catalog: Vec<BossEntry>,
+    pub gallery: Vec<BossGalleryEntry>,
     pub auto: bool,
     pub auto_key: Option<String>,
     pub arena: Option<String>,
@@ -509,6 +534,8 @@ impl BossView {
 
     pub fn win_rate(&self, key: &str) -> Option<f64> {
         let stats = self.statistics.get(key)?;
+        let tracked=stats.observed_wins.saturating_add(stats.observed_losses).saturating_add(stats.observed_exits);
+        if tracked>0{return Some(stats.observed_wins as f64/tracked as f64);}
         let encounters = stats.victories.saturating_add(stats.defeats);
         (encounters > 0).then(|| stats.victories as f64 / encounters as f64)
     }
@@ -723,6 +750,20 @@ impl LootWriter {
         Ok((Self { entries, wake: Some(wake), worker: Some(worker), status },
             existing, load_warning))
     }
+    fn observed_entry(&self,key:&str,id:u64,cost:u64){
+        if let Ok(mut journal)=self.entries.lock(){
+            track_entry(journal.statistics.entry(key.into()).or_default(),id,cost);
+            if let Ok(mut state)=self.status.lock(){state.unsaved=true;}
+            if let Some(wake)=self.wake.as_ref(){let _=wake.try_send(());}
+        }
+    }
+    fn observed_outcome(&self,key:&str,kind:&str,drops:&[BossDrop]){
+        if let Ok(mut journal)=self.entries.lock(){
+            track_outcome(journal.statistics.entry(key.into()).or_default(),kind,drops);
+            if let Ok(mut state)=self.status.lock(){state.unsaved=true;}
+            if let Some(wake)=self.wake.as_ref(){let _=wake.try_send(());}
+        }
+    }
     fn append_tower(&self, run:tower::TowerRun) {
         if let Ok(mut journal) = self.entries.lock() {
             journal.tower_runs.push(run);
@@ -765,6 +806,7 @@ pub struct BossManager {
     pub view: BossView,
     trip: Option<Trip>,
     writer: Option<LootWriter>,
+    observed_entry: Option<String>,
     rmt_prices_fetched_at: Option<Instant>,
     rmt_prices_requested_at: Option<Instant>,
 }
@@ -791,6 +833,7 @@ impl BossManager {
             },
             trip: None,
             writer,
+            observed_entry: None,
             rmt_prices_fetched_at: None,
             rmt_prices_requested_at: None,
         }
@@ -960,6 +1003,13 @@ impl BossManager {
         self.view.phase = "Leaving boss arena; return to hunt pending".into();
         commands
     }
+    fn record_observed_outcome(&mut self,key:&str,kind:&str,drops:&[BossDrop]){
+        if self.observed_entry.as_deref()!=Some(key){return;}
+        self.observed_entry=None;
+        track_outcome(Arc::make_mut(&mut self.view.statistics).entry(key.into()).or_default(),kind,drops);
+        if let Some(writer)=&self.writer{writer.observed_outcome(key,kind,drops);}
+    }
+
     pub fn ingest(&mut self, frame: &Value) {
         self.view.tower.ingest(frame);
         self.view.raid.ingest(frame);
@@ -979,6 +1029,12 @@ impl BossManager {
         }
         if frame.get("t").and_then(Value::as_str) == Some("welcome") {
             self.view.server_victories = None;
+            self.view.gallery=frame.get("bossesCatalogo").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|row|Some(BossGalleryEntry{
+                    key:row.get("key")?.as_str()?.to_owned(),
+                    name:row.get("name").or_else(||row.get("nome")).and_then(Value::as_str)?.to_owned(),
+                    species_id:BossEntry::species_id(row),
+                })).collect();
             if let Some(available) = frame.get("bossesJogaveis").and_then(Value::as_array) {
                 let gallery = frame.get("bossesCatalogo").and_then(Value::as_array);
                 self.view.catalog = available.iter().filter_map(BossEntry::parse).map(|mut boss| {
@@ -1117,6 +1173,13 @@ impl BossManager {
                                 .unwrap_or("Boss").to_owned(),
                             drops,
                         };
+                        self.record_observed_outcome(&entry.key,"bossMorto",&entry.drops);
+                        if frame.get("estado").and_then(|s|s.get("boss")).and_then(|s|s.get("vitorias")).is_none()
+                            && !entry.key.is_empty() {
+                            if let Some(victories)=self.view.server_victories.as_mut(){
+                                let n=victories.entry(entry.key.clone()).or_default();*n=n.saturating_add(1);
+                            }
+                        }
                         record_victory(Arc::make_mut(&mut self.view.statistics), &entry);
                         let log = Arc::make_mut(&mut self.view.log);
                         log.push(entry.clone());
@@ -1149,6 +1212,9 @@ impl BossManager {
                                 if !trip.repeat { trip.ended = true; }
                             }
                         }
+                        if let Some(key)=ended_key.or(active_key.as_deref()){
+                            self.record_observed_outcome(key,event.get("k").and_then(Value::as_str).unwrap_or(""),&[]);
+                        }
                         if (matches_arena || matches_trip || self.trip.is_none()) &&
                             event.get("k").and_then(Value::as_str) == Some("bossPerdeu") {
                             if let Some(key) = ended_key.or(active_key.as_deref())
@@ -1166,6 +1232,18 @@ impl BossManager {
                         let expected = self.view.arena.as_deref()
                             .or_else(|| self.trip.as_ref().map(|trip| trip.key.as_str()));
                         if expected.is_some() && key.is_some() && key != expected { continue; }
+                        if event.get("retomada").and_then(Value::as_bool)!=Some(true) {
+                            if let Some(key)=key.or(expected).map(str::to_owned) {
+                                if self.observed_entry.as_deref()!=Some(key.as_str()) {
+                                    if let Some((id,cost))=self.view.catalog.iter().find(|b|b.key==key)
+                                        .map(|b|(b.token_id,b.tokens_per_entry)){
+                                        track_entry(Arc::make_mut(&mut self.view.statistics).entry(key.clone()).or_default(),id,cost);
+                                        if let Some(writer)=&self.writer{writer.observed_entry(&key,id,cost);}
+                                        self.observed_entry=Some(key);
+                                    }
+                                }
+                            }
+                        }
                         self.view.cooldown_until = None;
                         if let Some(trip) = self.trip.as_mut() {
                             if trip.stage == Stage::Running &&
@@ -1386,6 +1464,8 @@ impl BossManager {
         self.view.tower.on_disconnect();
         self.view.raid = raid::RaidView::default();
         self.view.catalog.clear();
+        self.view.gallery.clear();
+        self.observed_entry=None;
         self.view.auto = false;
         self.view.auto_key = None;
         self.view.arena = None;
@@ -1473,6 +1553,7 @@ mod tests {
             view: BossView::default(),
             trip: None,
             writer: None,
+            observed_entry: None,
             rmt_prices_fetched_at: None,
             rmt_prices_requested_at: None,
         };
@@ -1530,6 +1611,17 @@ mod tests {
         assert_eq!(entry.fight_level(), 300);
     }
 
+    #[test]
+    fn observed_entries_include_abandoned_runs_without_mixing_legacy_loot(){
+        let mut manager=manager();
+        manager.ingest(&json!({"ev":[{"k":"bossEntrou","key":"bronze"},{"k":"bossEntrou","key":"bronze"}]}));
+        manager.ingest(&json!({"ev":[{"k":"bossSaiu","key":"bronze"}]}));
+        let stats=&manager.view.statistics["bronze"];
+        assert_eq!(stats.observed_entries,1);
+        assert_eq!(stats.observed_tokens.get(&500),Some(&2));
+        assert_eq!(stats.observed_exits,1);
+        assert_eq!(manager.view.win_rate("bronze"),Some(0.0));
+    }
     #[test]
     fn lifetime_victories_are_separate_from_local_journal() {
         let mut manager = manager();
@@ -2287,6 +2379,7 @@ mod tests {
             view: BossView::default(),
             trip: None,
             writer: None,
+            observed_entry: None,
             rmt_prices_fetched_at: None,
             rmt_prices_requested_at: None,
         };
