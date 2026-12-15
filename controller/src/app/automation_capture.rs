@@ -72,9 +72,9 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
             let capture=&game.native_capture_status;
             let capture_connected=game.phase=="Online";
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(tr("Auto Catch")).strong().size(11.0).color(TEXT));
+                ui.label(RichText::new(tr("Auto Catch")).strong().size(crate::app::typography::SECONDARY).color(TEXT));
                 ui.label(RichText::new(tr(auto_catch_setting_label(capture_enabled)))
-                    .size(11.0).strong()
+                    .size(crate::app::typography::SECONDARY).strong()
                     .color(if capture_enabled {GOOD} else {MUTED}));
                 ui.add_space(8.0);
                 if ui.add_enabled(!runtime.capture.capture_save_busy,
@@ -118,16 +118,16 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
                 }
                 if runtime.capture.capture_save_busy {
                     ui.label(RichText::new(tr("Saving Auto Catch settings"))
-                        .size(10.0).color(WARN));
+                        .size(crate::app::typography::CAPTION).color(WARN));
                 }
             });
             if capture_enabled {
                 let operational=auto_catch_operational_label(capture_connected,capture);
                 ui.label(RichText::new(format!("{}: {}",tr("Capture operation"),tr(operational)))
-                    .size(11.0).color(if capture_connected && capture.capture_ready {GOOD} else {WARN}));
+                    .size(crate::app::typography::SECONDARY).color(if capture_connected && capture.capture_ready {GOOD} else {WARN}));
                 if capture_connected && !capture.capture_ready {
                     if let Some(reason)=capture.blocked_reason.as_deref() {
-                        ui.label(RichText::new(tr(reason)).size(10.0).color(MUTED));
+                        ui.label(RichText::new(tr(reason)).size(crate::app::typography::CAPTION).color(MUTED));
                     }
                 }
             }
@@ -141,7 +141,7 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
                     ("Pending capture receipts",capture.pending_results)
                 ] {
                     ui.label(RichText::new(format!("{}: {}",tr(label),value))
-                        .size(10.0).color(MUTED));
+                        .size(crate::app::typography::CAPTION).color(MUTED));
                 }
             });
 
@@ -160,39 +160,39 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
                     tr("Restock"),tr(&restock.phase),ball_detail,
                     tr("Stock awaiting confirmation"),
                     game.native_capture_status.unreflected_throws
-                )).size(10.0).color(
+                )).size(crate::app::typography::CAPTION).color(
                     if restock.last_error.is_some() {WARN} else {DIM}
                 ));
                 if let Some(error)=restock.last_error.as_deref() {
-                    ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+                    ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
                 }
                 if game.native_capture_status.capture_resyncs>0 {
                     ui.label(RichText::new(format!(
                         "{}: {}",tr("Capture timeouts"),
                         game.native_capture_status.capture_resyncs
-                    )).size(10.0).color(WARN));
+                    )).size(crate::app::typography::CAPTION).color(WARN));
                 }
                 if let Some(notice)=game.native_capture_status.last_server_notice.as_deref() {
                     ui.label(RichText::new(format!(
                         "{}: {}",tr("Capture server notice"),notice
-                    )).size(10.0).color(WARN));
+                    )).size(crate::app::typography::CAPTION).color(WARN));
                 }
                 if let Some(warning)=game.native_capture_status.warning.as_deref() {
-                    ui.label(RichText::new(tr(warning)).size(10.0).color(WARN));
+                    ui.label(RichText::new(tr(warning)).size(crate::app::typography::CAPTION).color(WARN));
                 }
             }
             if game.native_capture_status.deaths_without_slot>0 {
                 ui.label(RichText::new(format!("{} {}",
                     game.native_capture_status.deaths_without_slot,
                     tr("wild death events without capture slots")))
-                    .size(10.0).color(WARN));
+                    .size(crate::app::typography::CAPTION).color(WARN));
             }
             if !game.native_capture_status.last_action.is_empty() {
                 ui.label(RichText::new(tr(&game.native_capture_status.last_action))
-                    .size(10.0).color(MUTED));
+                    .size(crate::app::typography::CAPTION).color(MUTED));
             }
             if let Some(error)=game.native_capture_status.error.as_deref() {
-                ui.label(RichText::new(tr(error)).size(10.0).color(WARN));
+                ui.label(RichText::new(tr(error)).size(crate::app::typography::CAPTION).color(WARN));
             }
             }); // Capture diagnostics: keep transient messages off account cards.
             ui.collapsing(tr("Auto Catch · ball statistics"),|ui|{
@@ -200,7 +200,7 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
                 if capture.used_by_ball.is_empty() &&
                     capture.server_caught_by_ball.is_empty() {
                     ui.label(RichText::new(tr("No Auto Catch attempts recorded yet"))
-                        .size(10.0).color(DIM));
+                        .size(crate::app::typography::CAPTION).color(DIM));
                 }
                 let ids=capture.used_by_ball.keys()
                     .chain(capture.server_caught_by_ball.keys())
@@ -212,17 +212,17 @@ pub(super) fn draw_native_automation(app: &mut ControllerApp, ui: &mut egui::Ui,
                     ui.label(RichText::new(format!(
                         "Ball #{id}: {sent} sent · {confirmed} {} · {matched} {}",
                         tr("Ball-event captures"),tr("Native-matched")
-                    )).size(10.0).color(MUTED));
+                    )).size(crate::app::typography::CAPTION).color(MUTED));
                 }
                 ui.label(RichText::new(format!(
                     "{}: {} · {}: {} · {}: {}",
                     tr("Ball-event captures"),capture.server_catches,
                     tr("Unmatched receipts"),capture.unmatched_successes,
                     tr("Stock awaiting confirmation"),capture.unreflected_throws
-                )).size(10.0).color(DIM));
+                )).size(crate::app::typography::CAPTION).color(DIM));
                 ui.label(RichText::new(
                     tr("Only observed ball battle events are counted; built-in VIP captures may not generate them.")
-                ).size(10.0).color(DIM));
+                ).size(crate::app::typography::CAPTION).color(DIM));
             });
         });
     ui.add_space(8.0);
@@ -263,14 +263,14 @@ fn draw_native_capture_config(app:&mut ControllerApp,ui:&mut egui::Ui,index:usiz
     ui.add_enabled_ui(!saving,|ui|{
         ui.checkbox(&mut cfg.enabled,tr("Enable Auto Catch"));
         ui.horizontal_wrapped(|ui|{
-            ui.label(RichText::new(tr("Throw interval")).size(10.0).color(MUTED));
+            ui.label(RichText::new(tr("Throw interval")).size(crate::app::typography::CAPTION).color(MUTED));
             ui.add(egui::DragValue::new(&mut cfg.interval_ms)
                 .range(100..=3000).speed(25.0).suffix(" ms"));
             ui.label(RichText::new(tr("Native throws can run every 0.1 s without waiting for capture receipts"))
-                .size(10.0).color(DIM));
+                .size(crate::app::typography::CAPTION).color(DIM));
         });
         ui.label(RichText::new(tr("Preferred balls (primary and fallback)"))
-            .size(11.0).color(TEXT));
+            .size(crate::app::typography::SECONDARY).color(TEXT));
         let keys=["beast","ultra","super","great","poke"];
         let mut chosen=[
             cfg.priorities.first().cloned().unwrap_or_default(),
@@ -290,12 +290,12 @@ fn draw_native_capture_config(app:&mut ControllerApp,ui:&mut egui::Ui,index:usiz
         });
         cfg.priorities=chosen.iter().filter(|v|!v.is_empty()).cloned().collect();
         ui.label(RichText::new(tr("Uses the first ball with stock above reserve, then the fallback"))
-            .size(10.0).color(DIM));
-        ui.label(RichText::new(tr("Ball inventory reserves")).size(11.0).color(DIM));
+            .size(crate::app::typography::CAPTION).color(DIM));
+        ui.label(RichText::new(tr("Ball inventory reserves")).size(crate::app::typography::SECONDARY).color(DIM));
         ui.horizontal_wrapped(|ui|{
             for key in keys {
                 ui.vertical(|ui|{
-                    ui.label(RichText::new(capture_ball_name(key)).size(10.0).color(DIM));
+                    ui.label(RichText::new(capture_ball_name(key)).size(crate::app::typography::CAPTION).color(DIM));
                     ui.add(egui::DragValue::new(cfg.reserves.entry(key.into()).or_default())
                         .range(0..=1_000_000));
                 });
@@ -303,7 +303,7 @@ fn draw_native_capture_config(app:&mut ControllerApp,ui:&mut egui::Ui,index:usiz
         });
         ui.separator();
         ui.label(RichText::new(tr("Restock is configured on each Overview account card"))
-            .size(10.0).color(DIM));
+            .size(crate::app::typography::CAPTION).color(DIM));
         ui.horizontal(|ui|{
             if ui.button(tr("Save settings")).clicked() {
                 let mut to_save=native.capture_settings();
@@ -350,7 +350,7 @@ fn draw_native_capture_config(app:&mut ControllerApp,ui:&mut egui::Ui,index:usiz
     }
     if runtime.capture.capture_save_busy {
         ui.label(RichText::new(tr("Saving encrypted preferences..."))
-            .size(10.0).color(MUTED));
+            .size(crate::app::typography::CAPTION).color(MUTED));
     }
 }
 
