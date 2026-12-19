@@ -286,6 +286,8 @@ pub(super) fn draw_overview_card(
     let running = app.runtimes[index].game.is_running();
     let native_view = sample.view.as_ref();
     let boss_view = sample.boss.as_ref();
+    let depot_warning = overview_depot_warning_count(native_view)
+        .map(|count| format!("{}: {}", tr("Pokémon in depot"), format_number(count as u64)));
     let needs_reference = boss_view.and_then(overview_boss_key).is_some()
         || native_view.and_then(|v| v.active_pokemon.as_ref())
             .is_some_and(|p| p.grade.is_none());
@@ -340,12 +342,19 @@ pub(super) fn draw_overview_card(
                     app.workspace.selected_details = if expanded { None } else { Some(index) };
                     if !expanded { app.select_workspace_account(index); }
                 }
-                // Reserve the details button first. Name and trainer level
-                // occupy the remaining header space in reading order.
+                // Reserve the warning text before the name so that even
+                // long account names cannot push the warning off the card.
+                if let Some(tooltip) = depot_warning.as_ref() {
+                    ui.add(egui::Label::new(
+                        RichText::new(tr("Depot almost full"))
+                            .size(crate::app::typography::CAPTION).strong().color(BAD)
+                    ).truncate()).on_hover_text(tooltip);
+                }
+                // Name and trainer level occupy the remaining header space.
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    if let Some(count) = overview_depot_warning_count(native_view) {
+                    if let Some(tooltip) = depot_warning.as_ref() {
                         ui_icons::show(ui, Icon::Warning, 16.0, WARN)
-                            .on_hover_text(format!("{}: {}", tr("Pokémon in depot"), format_number(count as u64)));
+                            .on_hover_text(tooltip);
                     }
                     let level = overview_trainer_level_label(running, health.player_level);
                     let name_limit = if level.is_some() { 15 } else { 21 };
