@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, Ui, Vec2};
 
 #[derive(Clone,Copy)]
-pub(super) enum Icon { Grip, Up, Down, Chevron, Dot, Star, Diamond, DiamondOutline, Crosshair, Spark, Cross, External, StarFilled, Refresh }
+pub(super) enum Icon { Grip, Up, Down, Chevron, Dot, Star, Diamond, DiamondOutline, Crosshair, Spark, Cross, External, StarFilled, Refresh, Warning }
 
 pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
     let center=rect.center();
@@ -75,6 +75,12 @@ pub(super) fn paint(ui:&Ui,rect:Rect,icon:Icon,color:Color32) {
             painter.add(egui::Shape::line(points,stroke));
             painter.line_segment([p(0.04,-0.36),p(0.32,-0.26)],stroke);
             painter.line_segment([p(0.32,-0.26),p(0.34,-0.52)],stroke);
+        }
+        Icon::Warning=>{
+            painter.add(egui::Shape::closed_line(
+                vec![p(0.0,-0.43),p(0.43,0.36),p(-0.43,0.36)],stroke));
+            painter.line_segment([p(0.0,-0.15),p(0.0,0.08)],stroke);
+            painter.circle_filled(p(0.0,0.23),(size*0.048).max(0.8),color);
         }
         Icon::Cross=>{
             painter.line_segment([p(-0.28,-0.28),p(0.28,0.28)],stroke);
