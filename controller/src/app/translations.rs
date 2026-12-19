@@ -277,6 +277,7 @@ pub(super) fn pt<'a>(en: &'a str) -> &'a str {
         "Boss Farm" => "Farm de Boss",
         "Battle Pass" => "Passe de Batalha",
         "Pokémon in depot" => "Pokémon no depot",
+        "Depot almost full" => "Depot quase cheio",
         "Claimed" => "Resgatado",
         "Premium required" => "Premium necessário",
         "Requires trainer level 10" => "Requer nível 10 de treinador",
