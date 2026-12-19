@@ -21,6 +21,7 @@ Desde o PokéIdle v1.400, o Moth Controller **não entra em chats e não mantém
 
 - **Painel:** visão geral da atividade das contas e detalhes das sessões.
 - **Hunt Atlas:** análise e comparação de caçadas.
+- **Passe de Batalha:** abaixo de Farm de Boss. Acompanha as quatro contas, com trilha gratuita/premium, dia da sequência, recompensas e resgates confirmados pelo jogo. Bônus temporários resgatados mostram o estado atual do bônus (ativo, pausado, inativo ou desconhecido); a duração inclui outras fontes do mesmo bônus. O resgate automático é global, desativado por padrão e salvo nas opções do aplicativo. Funciona nas sessões nativas conectadas, mesmo com a janela minimizada, respeitando o nível mínimo 10, a virada à meia-noite de Brasília e a confirmação do servidor. Contas desconectadas não são consultadas nem resgatam recompensas. Não compra nem renova passes premium.
 - **Automações:** captura automática, reposição de itens e regras do mercado.
 - **Diagnósticos:** painel sob demanda com CPU (percentual de um núcleo lógico),
   RAM residente/pico, threads, duração total da atualização da interface (média,

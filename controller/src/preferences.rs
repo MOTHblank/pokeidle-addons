@@ -22,6 +22,7 @@ pub struct AppPreferences {
     pub quiet_notifications: bool,
     pub check_updates_on_start: bool,
     pub anonymous_usage_stats: bool,
+    pub auto_battle_pass: bool,
     pub log_max_megabytes: u16,
     pub log_retention_days: u16,
 }
@@ -46,6 +47,7 @@ impl Default for AppPreferences {
             quiet_notifications: false,
             check_updates_on_start: true,
             anonymous_usage_stats: true,
+            auto_battle_pass: false,
             log_max_megabytes: 8,
             log_retention_days: 7,
         }
@@ -77,6 +79,7 @@ impl AppPreferences {
             quiet_notifications: boolean("quietNotifications", defaults.quiet_notifications),
             check_updates_on_start: boolean("checkUpdatesOnStart", defaults.check_updates_on_start),
             anonymous_usage_stats: boolean("anonymousUsageStats", defaults.anonymous_usage_stats),
+            auto_battle_pass: boolean("autoBattlePass", defaults.auto_battle_pass),
             log_max_megabytes: value.get("logMaxMegabytes").and_then(Value::as_u64)
                 .filter(|value| (4..=128).contains(value))
                 .and_then(|value| u16::try_from(value).ok())
@@ -108,6 +111,7 @@ impl AppPreferences {
             "quietNotifications": self.quiet_notifications,
             "checkUpdatesOnStart": self.check_updates_on_start,
             "anonymousUsageStats": self.anonymous_usage_stats,
+            "autoBattlePass": self.auto_battle_pass,
             "logMaxMegabytes": self.log_max_megabytes,
             "logRetentionDays": self.log_retention_days,
         })
@@ -159,6 +163,7 @@ mod tests {
         assert!(!preferences.launch_enabled_on_start);
         assert!(!preferences.notifications_enabled);
         assert!(!preferences.close_to_tray);
+        assert!(!preferences.auto_battle_pass);
         assert!(preferences.check_updates_on_start);
         assert_eq!(preferences.log_max_megabytes, 8);
         assert_eq!(preferences.log_retention_days, 7);
@@ -171,6 +176,7 @@ mod tests {
         preferences.ui_scale_percent = 125;
         preferences.log_max_megabytes = 64;
         preferences.notifications_enabled = true;
+        preferences.auto_battle_pass = true;
         assert_eq!(AppPreferences::from_value(&preferences.to_value()), preferences);
         let invalid = json!({"uiScalePercent": 250, "logMaxMegabytes": 0,
             "startWithWindows": "yes", "logRetentionDays": -1});

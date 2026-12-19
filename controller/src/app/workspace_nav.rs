@@ -252,6 +252,10 @@ pub(super) fn draw_sidebar(app: &mut ControllerApp, ui: &mut egui::Ui) {
                 app.workspace.panel_tab = PanelTab::Boss;
             }
 
+            if sidebar_button(ui, &format!("  ·  {}", tr("Battle Pass")), app.workspace.panel_tab == PanelTab::BattlePass).clicked() {
+                app.workspace.panel_tab = PanelTab::BattlePass;
+            }
+
             if sidebar_button(ui, tr("Accounts"),
                 app.workspace.panel_tab == PanelTab::Accounts &&
                 app.workspace.accounts_section == AccountsSection::Profiles).clicked() {

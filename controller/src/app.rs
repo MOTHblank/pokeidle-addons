@@ -20,6 +20,7 @@ use crate::native_atlas::{self, Reference as AtlasReference};
 // worker channels and their scheduling. Rendering must not add polling loops.
 mod hunt_panel;
 mod boss_panel;
+mod battle_pass_panel;
 mod market_panel;
 mod kick_panel;
 mod twitch_panel;
@@ -1070,7 +1071,7 @@ enum AfterStop {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PanelTab { Overview, Hunts, Boss, Accounts, Automation, Diagnostics, Options }
+enum PanelTab { Overview, Hunts, Boss, BattlePass, Accounts, Automation, Diagnostics, Options }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum OptionsSection { General, Appearance, Performance, Notifications, Updates, Data }
@@ -1377,6 +1378,7 @@ impl ControllerApp {
                 Arc::clone(reference),self.ui_options.atlas_aoe_enabled[index]);
         }
         session.set_twitch_favorites(self.workspace.twitch_favorites[index].clone());
+        session.set_auto_battle_pass(self.preferences.auto_battle_pass);
         self.runtimes[index].game.native = Some(session);
         // Native roster publications bypass the UI redraw cadence entirely.
         // Attach them even if Kick was already running before game login.
@@ -1620,7 +1622,7 @@ impl eframe::App for ControllerApp {
             self.accounts[i].enabled && slot.monitor.is_some() &&
             slot.native.is_none() && !slot.browser_only);
         let native_detail = self.runtimes.iter().map(|runtime| &runtime.game).any(|game| game.native.is_some())
-            && (matches!(self.workspace.panel_tab, PanelTab::Hunts | PanelTab::Boss | PanelTab::Automation)
+            && (matches!(self.workspace.panel_tab, PanelTab::Hunts | PanelTab::Boss | PanelTab::BattlePass | PanelTab::Automation)
                 || self.workspace.panel_tab == PanelTab::Overview);
         // Multiple overview cards are costly to rebuild; one batched sample
         // every four seconds is enough while their native workers run normally.
@@ -1660,6 +1662,7 @@ impl eframe::App for ControllerApp {
                             PanelTab::Overview => "Overview",
                             PanelTab::Hunts => "Hunt Atlas",
                             PanelTab::Boss => "Boss Farm",
+                            PanelTab::BattlePass => "Battle Pass",
                             PanelTab::Accounts => "Accounts",
                             PanelTab::Automation => "Automation",
                             PanelTab::Diagnostics => "Diagnostics",
@@ -1745,6 +1748,7 @@ impl eframe::App for ControllerApp {
                     PanelTab::Overview => draw_instance_section(self, ui),
                     PanelTab::Hunts => hunt_panel::draw_hunt_atlas_panel(self, ui),
                     PanelTab::Boss => draw_boss_panel(self, ui),
+                    PanelTab::BattlePass => battle_pass_panel::draw_battle_pass_panel(self, ui),
                     PanelTab::Accounts => draw_accounts_panel(self, ui),
                     PanelTab::Automation => draw_automation_panel(self, ui),
                     PanelTab::Diagnostics => draw_diagnostics_panel(self, ui, diagnostics_active),
@@ -1789,6 +1793,7 @@ impl eframe::App for ControllerApp {
                 PanelTab::Overview => "Overview",
                 PanelTab::Hunts => "Hunt Atlas",
                 PanelTab::Boss => "Boss Farm",
+                            PanelTab::BattlePass => "Battle Pass",
                 PanelTab::Accounts => "Accounts",
                 PanelTab::Automation => "Automation",
                 PanelTab::Diagnostics => "Diagnostics",
