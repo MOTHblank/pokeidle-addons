@@ -1346,6 +1346,22 @@ impl HuntIntel {
         if let Some(patches) = state.get("pkMud").and_then(Value::as_array) {
             for p in patches { self.set_pokemon(p); }
         }
+        // The upstream estado-delta merger patches existing IDs only, then
+        // removes pkFora IDs. Honor both so depot counts can fall as well as rise.
+        if let Some(patches) = state.get("pkParcial").and_then(Value::as_array) {
+            for p in patches {
+                if Self::num(p, "id").is_some_and(|id| self.pokemon.contains_key(&id)) {
+                    self.set_pokemon(p);
+                }
+            }
+        }
+        if let Some(removed) = state.get("pkFora").and_then(Value::as_array) {
+            for id in removed.iter().filter_map(Value::as_u64) {
+                if self.pokemon.remove(&id).is_some() {
+                    self.roster_dirty = true;
+                }
+            }
+        }
         self.view.pokemon_count = self.pokemon.len();
         self.view.active_pokemon = self.active_id.and_then(|id| self.pokemon.get(&id).cloned());
         if let Some(event) = state.get("evento") {
@@ -2366,6 +2382,25 @@ mod tests {
         m.ingest(r#"{"t":"estado","estado":{"pokemons":[]}}"#,now);
         assert!(m.snapshot().pokemon_roster.is_empty());
     }
+    #[test]
+    fn partial_roster_patches_and_removals_update_depot_membership() {
+        let now = Instant::now();
+        let mut intel = HuntIntel::new();
+        intel.ingest(r#"{"t":"welcome","estado":{"pokemons":[
+            {"id":1,"nome":"Abra","slot":0},{"id":2,"nome":"Pidgey","slot":null},
+            {"id":3,"nome":"Rattata","slot":null}]}}"#, now);
+        intel.ingest(r#"{"t":"estado","estado":{
+            "pkParcial":[{"id":1,"slot":null},{"id":2,"slot":1},{"id":99,"slot":null}],
+            "pkFora":[3]}}"#, now);
+        let view = intel.snapshot();
+        assert!(view.roster_ready);
+        assert_eq!(view.pokemon_count, 2);
+        assert_eq!(view.pokemon_roster.len(), 2);
+        assert_eq!(view.pokemon_roster.iter().filter(|p| p.slot.is_none()).count(), 1);
+        assert!(view.pokemon_roster.iter().any(|p| p.id == 2 && p.slot == Some(1)));
+        assert!(!view.pokemon_roster.iter().any(|p| p.id == 3 || p.id == 99));
+    }
+
     #[test]
     fn sale_receipt_updates_native_roster_without_guessing_other_ids() {
         let now=Instant::now();let mut m=HuntIntel::new();

@@ -250,6 +250,28 @@ fn overview_trainer_level_label(running: bool, player_level: u32) -> Option<Stri
     (running && player_level > 0).then(|| format!("Lv. {player_level}"))
 }
 
+const DEPOT_WARNING_THRESHOLD: usize = 4_000;
+
+/// Match the game's depot counter: party slots and Pokémon protected in the
+/// collection (automation.pokemonTravado) are separate from the depot.
+/// The overview already owns an authoritative roster snapshot; no new poll.
+fn overview_depot_warning_count(view: Option<&HuntView>) -> Option<usize> {
+    let view = view.filter(|view| view.roster_ready)?;
+    if view.pokemon_roster.len() < DEPOT_WARNING_THRESHOLD {
+        return None;
+    }
+    let collection: std::collections::HashSet<u64> = view.automation.as_ref()
+        .and_then(|automation| automation.get("pokemonTravado"))
+        .and_then(serde_json::Value::as_array)
+        .into_iter().flatten()
+        .filter_map(|id| id.as_u64().or_else(|| id.as_str()?.parse().ok()))
+        .collect();
+    let count = view.pokemon_roster.iter()
+        .filter(|pokemon| pokemon.slot.is_none() && !collection.contains(&pokemon.id))
+        .count();
+    (count >= DEPOT_WARNING_THRESHOLD).then_some(count)
+}
+
 // Hunt Atlas lives in a dedicated child module, sharing the native state and
 // rendering primitives without pulling browser JavaScript into the controller.
 /// At-a-glance card: keep the operational summary visible for every enabled
@@ -321,6 +343,10 @@ pub(super) fn draw_overview_card(
                 // Reserve the details button first. Name and trainer level
                 // occupy the remaining header space in reading order.
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    if let Some(count) = overview_depot_warning_count(native_view) {
+                        ui_icons::show(ui, Icon::Warning, 16.0, WARN)
+                            .on_hover_text(format!("{}: {}", tr("Pokémon in depot"), format_number(count as u64)));
+                    }
                     let level = overview_trainer_level_label(running, health.player_level);
                     let name_limit = if level.is_some() { 15 } else { 21 };
                     let name = compact_text(&account_name, name_limit);
@@ -1604,7 +1630,7 @@ fn history_day_label(day:u64)->String {
 mod history_ui_tests {
     use super::{
         history_day_label, overview_boss, overview_boss_key, overview_team_member_usable,
-        overview_trainer_level_label,
+        overview_trainer_level_label, overview_depot_warning_count,
     };
     use crate::native_boss::BossView;
     use crate::native_hunts::{HuntView, PokemonInfo};
@@ -1614,6 +1640,30 @@ mod history_ui_tests {
         assert_eq!(overview_trainer_level_label(true, 350).as_deref(), Some("Lv. 350"));
         assert_eq!(overview_trainer_level_label(true, 0), None);
         assert_eq!(overview_trainer_level_label(false, 350), None);
+    }
+
+    #[test]
+    fn depot_warning_starts_at_4000_and_excludes_party_and_collection() {
+        let mut roster: Vec<_> = (1..=3999).map(|id| PokemonInfo {
+            id, ..Default::default()
+        }).collect();
+        roster.push(PokemonInfo { id: 4000, slot: Some(0), ..Default::default() });
+        roster.push(PokemonInfo { id: 4001, ..Default::default() });
+        let mut view = HuntView {
+            pokemon_roster: roster.into(),
+            automation: Some(serde_json::json!({"pokemonTravado":["4001"]})),
+            roster_ready: true,
+            ..Default::default()
+        };
+        assert_eq!(overview_depot_warning_count(Some(&view)), None);
+        std::sync::Arc::make_mut(&mut view.pokemon_roster)
+            .push(PokemonInfo { id: 4002, ..Default::default() });
+        assert_eq!(overview_depot_warning_count(Some(&view)), Some(4000));
+        view.automation = Some(serde_json::json!({"pokemonTravado":[]}));
+        assert_eq!(overview_depot_warning_count(Some(&view)), Some(4001));
+        view.roster_ready = false;
+        assert_eq!(overview_depot_warning_count(Some(&view)), None);
+        assert_eq!(overview_depot_warning_count(None), None);
     }
 
     #[test]
