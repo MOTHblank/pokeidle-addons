@@ -11,6 +11,7 @@ use crate::native_hunts::{HuntIntel, HuntView};
 use crate::hunt_pacing_trace::HuntPacingCollector;
 use crate::native_hunt_navigation::HuntNavigator;
 use crate::native_boss::{BossManager, BossView};
+use crate::native_battle_pass::{BattlePass, BattlePassView};
 use crate::native_history::{HistoryRecorder, HistorySnapshot, HistoryForecast};
 use crate::native_atlas::{self, Reference as AtlasReference};
 use crate::config::GameProfile;
@@ -117,6 +118,7 @@ pub struct NativeSnapshot {
     pub native_restock: RestockStatus,
     pub native_automation: AutomationStatus,
     pub native_pvp: PvpStatus,
+    pub battle_pass: Option<BattlePassView>,
     pub native_market: MarketStatus,
     pub pending_pokemon_sale: Option<u64>,
     pub confirmed_pokemon_sales: u64,
@@ -147,6 +149,7 @@ impl Default for NativeSnapshot {
             native_restock: RestockStatus::default(),
             native_automation: AutomationStatus::default(),
             native_pvp: PvpStatus::default(),
+            battle_pass: None,
             native_market: MarketStatus::default(),
             pending_pokemon_sale: None, confirmed_pokemon_sales: 0,
             pokemon_sale_error: None,
@@ -479,6 +482,7 @@ pub struct NativeSession {
     auto_catch: Arc<AtomicBool>,
     restock_enabled: Arc<AtomicBool>,
     pvp_preference: Arc<AtomicU8>,
+    auto_battle_pass: Arc<AtomicBool>,
     pvp_toggle_epoch: Arc<AtomicU64>,
     capture_config: Arc<Mutex<CatchSettings>>,
     market_rules: Arc<Mutex<Arc<MarketRules>>>,
@@ -556,6 +560,9 @@ impl NativeSession {
             None => 0, Some(false) => 1, Some(true) => 2,
         }));
         let worker_pvp_preference = Arc::clone(&pvp_preference);
+        // Keep claiming off until ControllerApp adopts the verified session.
+        let auto_battle_pass = Arc::new(AtomicBool::new(false));
+        let worker_auto_battle_pass = Arc::clone(&auto_battle_pass);
         let pvp_toggle_epoch = Arc::new(AtomicU64::new(0));
         let worker_pvp_toggle_epoch = Arc::clone(&pvp_toggle_epoch);
         let (command_tx, command_rx) = mpsc::sync_channel(64);
@@ -615,7 +622,7 @@ impl NativeSession {
                     session_loop(profile, credentials, Arc::clone(&worker_snapshot),
                         Arc::clone(&worker_stop), twitch_miner_control, initial,
                         gameplay, restock, command_rx, worker_auto_catch,
-                        worker_restock_enabled, worker_pvp_preference,
+                        worker_restock_enabled, worker_pvp_preference, worker_auto_battle_pass,
                         worker_pvp_toggle_epoch, worker_capture_config,
                         worker_market_rules, worker_rules_revision, worker_session_reset,
                         Arc::clone(&worker_phase_wake), worker_kick_roster_publisher,
@@ -636,11 +643,19 @@ impl NativeSession {
         track_game_worker(worker);
         Ok(Self {
             snapshot, created_at: Instant::now(), profile, stop, command_tx, auto_catch, restock_enabled,
-            pvp_preference, pvp_toggle_epoch, capture_config, market_rules, market_rules_revision, session_reset, hunts, boss, history, forecast_tx,
+            pvp_preference, auto_battle_pass, pvp_toggle_epoch, capture_config, market_rules, market_rules_revision, session_reset, hunts, boss, history, forecast_tx,
             background_forecast_reference, phase_wake, kick_roster_publisher, twitch_miner
         })
     }
     /// Changes take effect on the socket worker even when egui is minimized.
+    pub fn set_auto_battle_pass(&self, enabled: bool) {
+        self.auto_battle_pass.store(enabled, Ordering::Release);
+    }
+    pub fn battle_pass_snapshot(&self) -> Option<BattlePassView> {
+        self.snapshot.lock().ok().and_then(|s| {
+            if s.phase == "Online" { s.battle_pass.clone() } else { None }
+        })
+    }
     pub fn set_auto_pvp(&self, preference: Option<bool>) {
         self.pvp_preference.store(match preference {
             None => 0, Some(false) => 1, Some(true) => 2,
@@ -1164,6 +1179,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
     auto_catch: Arc<AtomicBool>,
     restock_enabled: Arc<AtomicBool>,
     pvp_preference: Arc<AtomicU8>,
+    auto_battle_pass: Arc<AtomicBool>,
     pvp_toggle_epoch: Arc<AtomicU64>,
     capture_config: Arc<Mutex<CatchSettings>>,
     market_rules: Arc<Mutex<Arc<MarketRules>>>,
@@ -1182,6 +1198,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
     let mut first_session = first_session;
     let mut automation_writer = AutomationWriter::new();
     let mut pvp = PvpAutomation::default();
+    let mut battle_pass = BattlePass::default();
     let mut seen_pvp_toggle_epoch = 0u64;
     let mut market = MarketBuyer::new(profile);
     let mut pending_sale: Option<(u64, Instant)> = None;
@@ -1201,6 +1218,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                 crate::logging::info("Native PokéIdle WSS received authenticated welcome");
                 // The handshake already parsed this frame; all consumers borrow it.
                 let received_at = Instant::now();
+                battle_pass.ingest(&frame, received_at);
                 let roster_changed=observe_value(&snapshot, &frame);
                 sync_twitch_miner_targets(&twitch_miner,&frame);
                 publish_kick_roster(&kick_roster_publisher,&snapshot,roster_changed);
@@ -1240,6 +1258,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     s.native_capture_status = gameplay.status.clone();
                 });
                 update(&snapshot, |s| {
+                    s.battle_pass = battle_pass.view(received_at);
                     s.phase = "Online".into();
                     s.error = None;
                     s.last_received = Some(Instant::now());
@@ -1823,6 +1842,12 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                     // These snapshots are for egui, not for purchasing or capturing.
                     // Do not rebuild rule rows and clone market state 16 times/sec.
                     if last_status_publish.elapsed() >= Duration::from_secs(1) {
+                        // Check eligibility on the native worker; no UI polling or extra socket.
+                        if !market.snatch_critical(&market_cfg) {
+                            if let Some(claim) = battle_pass.next_claim(auto_battle_pass.load(Ordering::Acquire), Instant::now()) {
+                                if socket.send(Message::Text(claim.to_string().into())).is_err() { break; }
+                            }
+                        }
                         // Snatch display rows are nonessential telemetry. Never
                         // build them inside the 60 ms purchase dispatcher or
                         // during an active release-time buying burst.
@@ -1836,6 +1861,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                         // the critical Snatch window, once every five minutes.
                         market.maybe_report_latency(&market_cfg);
                         update(&snapshot, |s| {
+                            s.battle_pass = battle_pass.view(Instant::now());
                             s.native_automation = automation_writer.status.clone();
                             let pref = match pvp_preference.load(Ordering::Acquire) {
                                 1 => Some(false), 2 => Some(true), _ => None,
@@ -1870,6 +1896,7 @@ fn session_loop(profile: GameProfile, mut credentials: Credentials,
                                     apply_session_renewal(profile,&mut credentials,&frame);
                                     continue;
                                 }
+                                battle_pass.ingest(&frame, received_at);
                                 gameplay.ingest_value(&frame, received_at);
                                 restock.ingest_value(&frame, received_at);
                                 market.ingest_value(&frame, received_at, &market_cfg);

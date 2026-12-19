@@ -24,6 +24,7 @@ mod native_hunts;
 mod native_species;
 mod native_hunt_navigation;
 mod native_boss;
+mod native_battle_pass;
 mod native_history;
 mod native_automation;
 mod native_pvp;

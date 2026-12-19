@@ -44,6 +44,13 @@ impl ControllerApp {
             return Err(error);
         }
         self.preferences = next;
+        if next.auto_battle_pass != before.auto_battle_pass {
+            for runtime in &self.runtimes {
+                if let Some(native) = runtime.game.native.as_ref() {
+                    native.set_auto_battle_pass(next.auto_battle_pass);
+                }
+            }
+        }
         PT_BR.store(next.language_pt_br, Ordering::Relaxed);
         apply_visual_preferences(&self.lifecycle_ctx, next);
         logging::set_limits(next.log_max_megabytes, next.log_retention_days);
